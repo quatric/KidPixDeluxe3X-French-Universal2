@@ -97,7 +97,7 @@ int main(void)
             @"en.lproj/Data/Tools/Cyclic.MHK", @"en.lproj/Data/Tools/WackyBrushSounds.MHK", @"Data/Tools/Brushes.MHK", @"Data/Tools/TextureMaps.MHK",
             @"Data/Tools/Anims.MHK", @"Data/Tools/CutRgns.MHK", @"Data/StarySky.MHK", @"Data/GFXTransitions.MHK",
             @"Data/Soundfx/TransitionSounds.MHK", @"en.lproj/BGCategories.plist", @"en.lproj/Idea Machine",
-            @"en.lproj/Kid Pix User Guide.pdf", @"en.lproj/Libraries/Stamps"];
+            @"en.lproj/Libraries/Stamps"];      // the French edition has no Kid Pix User Guide.pdf
         int editions = 0;
         for (NSString *env in @[@"KP3D_ORIG"]) {
             const char *r = getenv([env UTF8String]);

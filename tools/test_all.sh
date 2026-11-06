@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds and runs the whole port's tests: the C tests of the effects, engine and QuickDraw layers as arm64 and x86_64, the canvas test
 # in its four modes (plain, with the original's resources, with KP3D_ENGINE=1, both) and, with BUNDLE=1, the built app's click test.
-# KP3D_ORIG is the original Kid Pix Deluxe 3X's Resources folder with its Libraries (default: the one under kidpix3d-work/deluxe3x).
+# KP3D_ORIG is the original Kid Pix Deluxe 3X's Resources folder with its Libraries (default: the one under kidpix3d-work/deluxe3x-fr).
 # SKIP_C=1 leaves out the C tests (an hour of builds) when only the Objective-C shell changed.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p build
-ORIG=${KP3D_ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x/orig/Kid Pix Deluxe 3X.app/Contents/Resources}
+ORIG=${KP3D_ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x-fr/orig/Kid Pix Deluxe 3X.app/Contents/Resources}
 fails=0
 note() { printf '%s\n' "$*"; }
 

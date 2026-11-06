@@ -23,7 +23,7 @@ int main(void)
             }
         }
         KPEaselView *e = [KPEaselView dialogViewWithResourcesPath:root name:@"EnterName"];
-        CHECK([e rectForMessage:1396].size.width == 83 && [e rectForMessage:1396].origin.x > [e rectForMessage:1395].origin.x, "OK (1396) sits right of Cancel (1395) inside the dialog");
+        CHECK([e rectForMessage:1396].size.width == 105 && [e rectForMessage:1396].origin.x > [e rectForMessage:1395].origin.x, "OK (1396, 105 wide in the French art) sits right of Cancel (1395) inside the dialog");
         {   // one title: Kid Pix Deluxe 3X's EnterName also holds "Give your SlideShow a name" (7210, from 53, 40), which starts left of the page's
             // title (7211, from 84, 43): no green lettering there
             NSBitmapImageRep *rep = [e bitmapImageRepForCachingDisplayInRect:e.bounds];
@@ -42,14 +42,14 @@ int main(void)
         CHECK(got == 1396, "a press sends the message");
         // the controls the app lays over each dialog sit inside its picture and clear of every button
         struct { const char *name; NSRect r[4]; int count; } overlays[] = {
-            {"TimerSettings", {{187, 83, 33, 22}}, 1},
+            {"TimerSettings", {{187, 111, 33, 22}}, 1},
             {"TransSound", {{173, 81, 165, 28}, {173, 199, 165, 28}}, 2},
             {"EnterName", {{92, 79, 254, 24}}, 1},
             {"RPickBgColorDlg", {{65, 27, 39, 31}, {64, 65, 306, 73}}, 2},
-            {"RPronounceDlg", {{70, 66, 207, 24}, {70, 129, 207, 24}}, 2},
-            {"RDlgLogin", {{70, 77, 207, 24}, {69, 144, 198, 200}}, 2},
-            {"SlideShow", {{228, 204, 22, 22}, {398, 204, 22, 22}}, 2},
-            {"StampEd", {{108, 45, 254, 254}, {423, 38, 30, 30}, {398, 98, 55, 9}, {384, 111, 84, 186}}, 4}};      // Kid Pix Deluxe 3X's boxes
+            {"RPronounceDlg", {{60, 69, 207, 24}, {60, 129, 207, 24}}, 2},
+            {"RDlgLogin", {{70, 77, 249, 24}, {69, 144, 240, 200}}, 2},
+            {"SlideShow", {{71, 96, 22, 22}, {239, 96, 22, 22}}, 2},
+            {"StampEd", {{108, 45, 254, 254}, {423, 38, 30, 30}, {398, 98, 55, 9}, {384, 111, 84, 186}}, 4}};      // Kid Pix Deluxe 3X French's boxes
         for (size_t k = 0; k < sizeof overlays / sizeof overlays[0]; k++) {
             KPEaselView *d = [KPEaselView dialogViewWithResourcesPath:root name:[NSString stringWithUTF8String:overlays[k].name]];
             for (int j = 0; j < overlays[k].count && d; j++) {

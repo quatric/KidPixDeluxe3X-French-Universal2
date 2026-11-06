@@ -83,6 +83,7 @@ typedef struct {
     NSRect _trayBackdropRect;
     int _trayTable;
     NSSize _dialogSize;      // non-zero for a dialog: the size of its picture
+    NSPoint _dialogOrigin;   // a dialog: where its picture starts in the scripts' coordinates
     int _trayGroup;          // the Sounds & Movies tray's panel shown: its buttons of other groups are neither drawn nor pressed
     NSMutableSet *_hidden;   // messages whose buttons are neither drawn nor pressed (the stop square under the play triangle)
     NSMutableDictionary *_labels;   // tray buttons' field words: message -> @[text, rect]
@@ -482,6 +483,93 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     return [self consoleViewWithResourcesPath:resources file:@"en.lproj/Data/Picker.MHK" background:5000 table:888];
 }
 
+// The label a dialog button's art leaves to the program: Kid Pix Deluxe 3X French's buttons are blank pills, and the original writes their
+// titles over them from Localizable.strings' upper-case keys (CANCEL -> ANNULER) in the dialogs' font (Dialog.DefaultTextFont). The English
+// art has the titles drawn in. Pronounce's 1395 is its DONE.
+static NSString *KPDialogButtonKey(NSString *dialog, int message)
+{
+    if (message == 1395) return [dialog isEqualToString:@"RPronounceDlg"] ? @"DONE" : @"CANCEL";
+    switch (message) {
+        case 1396: case 19008: return @"OK";
+        case 19007: return @"CANCEL";
+        case 19006: return @"RESTORE ORIGINAL";
+        case 1433: return @"PREVIEW";
+        case 1500: return @"GO";
+        case 1600: return @"SELECTED";
+        case 1601: return @"ALL";
+        case 1801: return @"ENTER";
+        case 1802: return @"ORIGINAL";
+        case 1803: return @"PRONOUNCE";
+    }
+    return nil;
+}
+
+// `img` with `title` written across the middle of its opaque part, or NULL when the art is not a blank pill (its middle is one colour).
+// The title takes the outline's colour on a dark pill, dark blue on a light one and white on the pink and blue fills of the pressed states.
+static CGImageRef KPLabelledButtonImage(CGImageRef img, NSString *title)
+{
+    if (!img || ![title length]) return NULL;
+    size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+    if (w < 30 || h < 14) return NULL;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (!c) return NULL;
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), img);
+    const uint8_t *px = CGBitmapContextGetData(c);
+    #define PX(x, y) (px + ((size_t)(y) * w + (size_t)(x)) * 4)      // row 0 is the top
+    size_t x0 = w, x1 = 0, y0 = h, y1 = 0;      // the opaque part
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) if (PX(x, y)[3] > 200) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0 + 20 || y1 <= y0 + 10) { CGContextRelease(c); return NULL; }
+    size_t cy = (y0 + y1) / 2, ix0 = x0 + (x1 - x0) / 5, ix1 = x1 - (x1 - x0) / 5, iy0 = y0 + (y1 - y0) / 3, iy1 = y1 - (y1 - y0) / 3;
+    const uint8_t *mid = PX((x0 + x1) / 2, cy);
+    int range = 0;
+    for (size_t y = iy0; y <= iy1; y++) for (size_t x = ix0; x <= ix1; x++)
+        for (int k = 0; k < 3; k++) { int d = abs((int)PX(x, y)[k] - (int)mid[k]); if (d > range) range = d; }
+    if (range > 24) { CGContextRelease(c); return NULL; }     // drawn-in title (the English art) or not a pill
+    const uint8_t *edge = PX(x0, cy);      // the outline (2 pixels wide); the middle may be see-through
+    double luma = (0.3 * mid[0] + 0.59 * mid[1] + 0.11 * mid[2]) / 255.0;
+    NSColor *ink = luma < 0.25 ? [NSColor colorWithDeviceRed:edge[0] / 255.0 green:edge[1] / 255.0 blue:edge[2] / 255.0 alpha:1]
+        : luma > 0.7 ? [NSColor colorWithDeviceRed:0.05 green:0.02 blue:0.4 alpha:1] : [NSColor whiteColor];
+    #undef PX
+    NSString *fontName = KPLocalized(@"Dialog.DefaultTextFont", @"Arial Black");
+    CGFloat boxW = (CGFloat)(x1 - x0) - 10, boxH = (CGFloat)(y1 - y0);
+    CGFloat size = floor(boxH * 0.5);
+    NSFont *font = nil;
+    NSDictionary *attrs = nil;
+    NSSize ts = NSZeroSize;
+    for (; size >= 7; size -= 0.5) {
+        font = [NSFont fontWithName:fontName size:size] ?: [NSFont boldSystemFontOfSize:size];
+        attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: ink};
+        ts = [title sizeWithAttributes:attrs];
+        if (ts.width <= boxW) break;
+    }
+    NSGraphicsContext *g = [NSGraphicsContext graphicsContextWithCGContext:c flipped:NO];
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext:g];
+    CGFloat bx = x0 + ((CGFloat)(x1 - x0) - ts.width) / 2, by = (CGFloat)(h - 1 - y1) + (boxH - ts.height) / 2 + 1;      // bottom-up
+    [title drawAtPoint:NSMakePoint(round(bx), round(by)) withAttributes:attrs];
+    [NSGraphicsContext restoreGraphicsState];
+    CGImageRef out = CGBitmapContextCreateImage(c);
+    CGContextRelease(c);
+    return out;
+}
+
+- (NSRect)contentRectForScript:(int)script
+{
+    if (!_archive || script <= 0 || script > 0xffff) return NSZeroRect;
+    NSRect sr;
+    CGImageRef probe = FrameImage(_archive, (uint16_t)script, &sr, NULL);
+    if (!probe) return NSZeroRect;
+    CGImageRelease(probe);
+    MHKPlayer *p = MHKPlayerCreate(_archive, (uint16_t)script);
+    if (!p) return NSZeroRect;
+    CGRect cb = MHKPlayerContentBounds(p, 0);
+    MHKPlayerFree(p);
+    if (CGRectIsNull(cb)) return NSZeroRect;
+    return NSMakeRect(sr.origin.x + cb.origin.x - _dialogOrigin.x, sr.origin.y + cb.origin.y - _dialogOrigin.y, cb.size.width, cb.size.height);
+}
+
 + (instancetype)dialogViewWithResourcesPath:(NSString *)resources name:(NSString *)name
 {
     return [self dialogViewWithResourcesPath:resources name:name table:0];
@@ -517,7 +605,19 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     // cells of its transition and sound grids (7034 to 7077), which the app replaces with pop-up menus.
     NSIndexSet *otherStates = [name isEqualToString:@"TimerSettings"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(17001, 1)]
         : [name isEqualToString:@"TransSound"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(7034, 7077 - 7034 + 1)] : nil;
-    if ([name isEqualToString:@"TimerSettings"]) { NSMutableIndexSet *s = [[otherStates mutableCopy] autorelease]; [s addIndex:17005]; otherStates = s; }
+    // TimerSettings' 17023 to 17025 are the "When Text Reading Finishes" option's art (button 1411), which Kid Pix Deluxe 3X French keeps
+    // without the button (it has no read aloud): over the next option's place, they are never picture.
+    if ([name isEqualToString:@"TimerSettings"]) {
+        NSMutableIndexSet *s = [[otherStates mutableCopy] autorelease];
+        [s addIndex:17005];
+        [s addIndexesInRange:NSMakeRange(17023, 3)];
+        BOOL reading = NO;      // without the option, 17026 is its label dimmed, laid over the "Any Key" option (the English 17026 is picture)
+        for (NSUInteger i = 0; i < v->_count; i++) reading |= v->_buttons[i].message == 1411;
+        if (!reading) [s addIndex:17026];
+        otherStates = s;
+    }
+    // RPickBgColorDlg's 7734 is the whole panel again, drawn over 7700 (the panel with its title): the French one leaves the title out.
+    if ([name isEqualToString:@"RPickBgColorDlg"]) otherStates = [NSIndexSet indexSetWithIndex:7734];
     // Kid Pix Deluxe 3X's EnterName holds both titles at the top: 7210 "Give your SlideShow a name" and 7211 "Give your page a name:";
     // the dialog names a page, so the slide show's title is the other state (in 2.2.4, 7210 is a spare pill the test below leaves out)
     if ([name isEqualToString:@"EnterName"]) otherStates = [NSIndexSet indexSetWithIndex:7210];
@@ -578,7 +678,20 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     v->_drawingRect = NSZeroRect;
     [v setFrameSize:r.size];
     v->_dialogSize = r.size;
+    v->_dialogOrigin = r.origin;
     v.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];     // the fields the app lays over the art are white: in dark mode their text would be white too
+    for (NSUInteger i = 0; i < v->_count; i++) {        // blank pills get their titles (Kid Pix Deluxe 3X French)
+        EaselButton *b = &v->_buttons[i];
+        NSString *key = KPDialogButtonKey(name, b->message), *title = key ? KPLocalized(key, nil) : nil;
+        if (![title length]) continue;
+        CGImageRef *states[] = {&b->normal, &b->pressed, &b->disabledArt};
+        for (int k = 0; k < 3; k++) {
+            CGImageRef labelled = KPLabelledButtonImage(*states[k], title);
+            if (!labelled) continue;
+            CGImageRelease(*states[k]);
+            *states[k] = labelled;
+        }
+    }
     return v;
 }
 

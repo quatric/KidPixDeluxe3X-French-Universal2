@@ -4,7 +4,7 @@
 # the distributed zip, which carries its Libraries in Contents/Resources.
 set -e
 cd "$(dirname "$0")/.."
-ORIG=${ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x/orig/Kid Pix Deluxe 3X.app}
+ORIG=${ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x-fr/orig/Kid Pix Deluxe 3X.app}
 APP="build/Kid Pix Deluxe 3X.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"

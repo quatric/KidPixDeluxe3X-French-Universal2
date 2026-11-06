@@ -392,6 +392,30 @@ static const struct { const char *title; NSInteger kind; } picker[] = {
     {"Wipe Up", KPTransitionWipeUp}, {"Zoom", KPTransitionZoom}, {"No Transition", -1}, {"Random", -2},
     {"Vanish", KPTransitionVanish}, {"Marching Ants", KPTransitionMarchingAnts}, {"Firecracker", KPTransitionFirecracker}};
 
+// A transition's name in the picker: the edition's own (STRL 7500 of TransitionSounds.MHK, in the picker's order, No Transition and Random
+// included), else the shell's name in the edition's language.
+static NSString *KPTransitionTitle(NSUInteger k)
+{
+    static NSMutableArray *names;
+    if (!names) {
+        names = [[NSMutableArray alloc] init];
+        const char *env = getenv("KP3D_RESOURCES");
+        NSString *res = env ? [NSString stringWithUTF8String:env] : [[NSBundle mainBundle] resourcePath];
+        MHKArchive *a = res ? MHKArchiveOpen([KPResourcePath(res, @"Data/Soundfx/TransitionSounds.MHK") fileSystemRepresentation]) : NULL;
+        size_t length = 0;
+        const uint8_t *list = a ? MHKArchiveResourceData(a, MHK_TYPE('S', 'T', 'R', 'L'), 7500, &length) : NULL;
+        for (size_t start = 1, i = 1; list && i <= length; i++) {     // the first byte counts the names
+            if (i < length && list[i]) continue;
+            if (i > start) [names addObject:[[[NSString alloc] initWithBytes:list + start length:i - start encoding:NSMacOSRomanStringEncoding] autorelease]];
+            start = i + 1;
+        }
+        if (a) MHKArchiveClose(a);
+    }
+    if (k < [names count] && k < 32) return names[k];
+    NSString *own = [NSString stringWithUTF8String:picker[k].title];
+    return KPLocalized(own, own);
+}
+
 // A transition's picture in the original's picker (GFXTransitions.MHK tBMP 7500 + its place in `picker`, No Transition and Random included),
 // kept once read; NULL for the shell's own transitions and without the original's Resources.
 static CGImageRef KPTransitionIcon(NSInteger kind)
@@ -3933,11 +3957,11 @@ static NSString *KPSayItThisWay(NSString *text)
                 NSPopUpButton *popup = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(230, y - 3, 190, 24) pullsDown:NO] autorelease];
                 if (tag == KPPrefTransition) {
                     for (NSUInteger k = 0; k < sizeof picker / sizeof picker[0]; k++) {
-                        [popup addItemWithTitle:[NSString stringWithUTF8String:picker[k].title]];
+                        [popup addItemWithTitle:KPTransitionTitle(k)];
                         [[popup lastItem] setTag:picker[k].kind];
                     }
                 } else {
-                    [popup addItemWithTitle:@"Transition's own"]; [[popup lastItem] setTag:-1];
+                    [popup addItemWithTitle:KPLocalized(@"Transition's own", @"Transition's own")]; [[popup lastItem] setTag:-1];
                     [popup addItemWithTitle:@"No Sound"]; [[popup lastItem] setTag:-2];
                     [popup addItemWithTitle:@"Random sound"]; [[popup lastItem] setTag:-3];
                     for (int k = 0; k < 30; k++) { [popup addItemWithTitle:[NSString stringWithFormat:@"Sound %d", k + 1]]; [[popup lastItem] setTag:k]; }
@@ -4622,7 +4646,7 @@ static NSString *KPSayItThisWay(NSString *text)
     if (getenv("KP3D_RESOURCES"))
         transitionArchive = MHKArchiveOpen([KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"Data/GFXTransitions.MHK") fileSystemRepresentation]);
     for (NSUInteger k = 0; k < sizeof picker / sizeof picker[0]; k++) {
-        NSMenuItem *entry = [transitions addItemWithTitle:[NSString stringWithUTF8String:picker[k].title] action:@selector(chooseSlideTransition:) keyEquivalent:@""];
+        NSMenuItem *entry = [transitions addItemWithTitle:KPTransitionTitle(k) action:@selector(chooseSlideTransition:) keyEquivalent:@""];
         [entry setTarget:self];
         [entry setTag:picker[k].kind];
         [entry setState:picker[k].kind == self.slideTransition ? NSControlStateValueOn : NSControlStateValueOff];
@@ -4695,7 +4719,10 @@ static NSString *KPSayItThisWay(NSString *text)
     NSMenuItem *helpItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:helpItem];
     NSMenu *help = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Help", @"Help")] autorelease];
-    [[help addItemWithTitle:KPLocalized(@"Kid Pix User Guide", @"Kid Pix User Guide") action:@selector(openUserGuide:) keyEquivalent:@"?"] setTarget:self];
+    const char *guideRes = getenv("KP3D_RESOURCES");      // the French edition has no user guide
+    NSString *guide = KPResourcePath(guideRes ? [NSString stringWithUTF8String:guideRes] : [[NSBundle mainBundle] resourcePath], @"en.lproj/Kid Pix User Guide.pdf");
+    if ([[NSFileManager defaultManager] fileExistsAtPath:guide])
+        [[help addItemWithTitle:KPLocalized(@"Kid Pix User Guide", @"Kid Pix User Guide") action:@selector(openUserGuide:) keyEquivalent:@"?"] setTarget:self];
     [helpItem setSubmenu:help];
     [NSApp setHelpMenu:help];
     [NSApp setMainMenu:bar];
@@ -5263,7 +5290,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Slide Show Timer";
     w.releasedWhenClosed = NO;
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(187, 83, 33, 22)] autorelease];     // on the seconds box (script 17006), right of 3X's arrows
+    NSRect secondsBox = [view contentRectForScript:17006];      // the seconds box right of the arrows (186, 83 in 3X; 28 lower in the French Edition)
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSIsEmptyRect(secondsBox) ? NSMakeRect(187, 83, 33, 22) : NSMakeRect(secondsBox.origin.x + 1, secondsBox.origin.y, secondsBox.size.width - 2, 22)] autorelease];
     field.stringValue = [NSString stringWithFormat:@"%g", slide >= 0 ? [self.slideShow secondsAtIndex:(NSUInteger)slide] : [KPPreferences doubleForTag:KPPrefSlideInterval]];
     field.textColor = NSColor.whiteColor;      // the box is navy
     field.alignment = NSTextAlignmentCenter;
@@ -5519,7 +5547,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     w.releasedWhenClosed = NO;
     NSTextField *fields[2];
     for (int k = 0; k < 2; k++) {
-        fields[k] = [[[NSTextField alloc] initWithFrame:NSMakeRect(70, k ? 129 : 66, 207, 24)] autorelease];      // in 3X's two boxes (outlines 66, 63 and 66, 126, 215 x 30)
+        NSRect box = [view contentRectForScript:k ? 6518 : 6517];      // the two boxes (69, 66 and 69, 129 in 3X; 10 further left in the French Edition)
+        fields[k] = [[[NSTextField alloc] initWithFrame:NSIsEmptyRect(box) ? NSMakeRect(70, k ? 129 : 66, 207, 24) : NSMakeRect(box.origin.x + 1, box.origin.y, box.size.width - 2, 24)] autorelease];
         fields[k].bordered = NO;
         fields[k].drawsBackground = NO;
         fields[k].focusRingType = NSFocusRingTypeNone;
@@ -5568,19 +5597,21 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         w.title = @"Login";
         w.releasedWhenClosed = NO;
     }
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(70, 77, 207, 24)] autorelease];      // in 3X's name box (outline 66, 74, 215 x 30)
+    NSRect nameBox = [view contentRectForScript:7603];      // the name box's outline (66, 74, 215 x 30 in 3X; 257 wide in the French Edition)
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSIsEmptyRect(nameBox) ? NSMakeRect(70, 77, 207, 24) : NSInsetRect(nameBox, 4, 3)] autorelease];
     field.bordered = NO;
     field.drawsBackground = NO;
     field.focusRingType = NSFocusRingTypeNone;
     [view addSubview:field];
     KPUserListSource *source = [[[KPUserListSource alloc] init] autorelease];
     source.names = [[[[NSUserDefaults standardUserDefaults] arrayForKey:@"KidPixUsers"] mutableCopy] autorelease] ?: [NSMutableArray array];
-    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(69, 144, 198, 200)] autorelease];      // over 3X's eight green rows (25 apart from 144), left of its scroll bar
+    NSRect firstRow = [view contentRectForScript:7644];     // the first of the eight green rows (25 apart from 144), left of the list's scroll bar
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(69, 144, NSIsEmptyRect(firstRow) ? 198 : firstRow.size.width + 3, 200)] autorelease];
     NSTableView *table = [[[NSTableView alloc] initWithFrame:scroll.bounds] autorelease];
     table.rowHeight = 23;
     table.intercellSpacing = NSMakeSize(0, 2);
     NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
-    column.width = 180;
+    column.width = scroll.frame.size.width - 18;
     column.editable = NO;           // a double click must not open the name for editing
     [table addTableColumn:column];
     table.headerView = nil;
@@ -5657,6 +5688,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     w.releasedWhenClosed = NO;
     NSTextField *ticks[2];
     NSRect spots[2] = {NSMakeRect(228, 204, 22, 22), NSMakeRect(398, 204, 22, 22)};
+    for (int k = 0; k < 2; k++) {       // 3X: each box is the left end of its button (PLAY SOUND 1415, PLAY TEXT 1416)
+        NSRect b = [view rectForMessage:k ? 1416 : 1415];
+        if (!NSIsEmptyRect(b)) spots[k] = NSMakeRect(b.origin.x + 1, b.origin.y + 1, 22, 22);
+    }
     int tags[2] = {KPPrefSlideShowSounds, KPPrefSlideShowReadAloud};
     BOOL init[2];
     NSInteger own = slide >= 0 ? [self.slideShow audioAtIndex:(NSUInteger)slide] : KPSlideShowsAudio;

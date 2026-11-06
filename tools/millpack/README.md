@@ -24,3 +24,8 @@ attribute and the tasks (install subpath, source), and `zp_tree.py` rebuilds wha
     clang -framework Foundation -lz tools/millpack/zplist_json.m -o build/zplist_json
     build/zplist_json <installer>.app/Contents/Resources/Archive.zplist > zplist.json
     python3 -I tools/millpack/zp_tree.py <installer>.app/Contents/Resources/Archive.zp zplist.json <out folder>
+
+`zp_package.py` unpacks chosen packages whole, by their keys in `YAAllObjectsPropertiesKey`, without applying the tasks (the Kid Pix
+Deluxe 3X French Edition's app is `731C0608-8529-4AF2-839D-97B68DCF50E8`; its icon task is for Mac OS X 10.2 only):
+
+    python3 -I tools/millpack/zp_package.py zplist.json <installer>.app/Contents/Resources/Archive.zp <out folder> <key>=<name> ...

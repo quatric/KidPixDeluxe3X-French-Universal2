@@ -195,7 +195,7 @@ int main(void)
         [v pressTrayMessage:22351];
         CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
         CHECK([v rectForMessage:22350].origin.x == 448, "Copy's art (65 pixels left of its script's rectangle) is kept: it sits above Paste, not under Make Sticker");
-        CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
+        CHECK([v showTrayTable:9383 backdrop:18039] == 15, "MBTN 9383 (text tray) has the French Edition's 15 buttons (no read aloud: 231, 232, 236, 237)");
         {   // a field's words over its button, gone with the next tray
             NSRect field = NSMakeRect(171, 659, 100, 30);      // 3X's font field
             int (^darkIn)(void) = ^int {

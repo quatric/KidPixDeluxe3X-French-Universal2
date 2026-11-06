@@ -25,6 +25,7 @@
 - (BOOL)hasButtonAtPoint:(NSPoint)p;
 - (int)messageAtPoint:(NSPoint)p;                        // the message of the button on top there, -1 for none                     // an opaque spot of a button's art, in this view's coordinates
 - (NSRect)rectForMessage:(int)message;                   // NSZeroRect when there is none
+- (NSRect)contentRectForScript:(int)script;              // a dialog: what the script's first frame covers, in the view; NSZeroRect when it has none
 // The Flipbook button's (301) counter on the band of its can, "current of slides" (the current slide is 0 unless one is being edited; the
 // user guide's "Loading Pictures"); nil shows none.
 @property (nonatomic, copy) NSString *flipbookCounter;
