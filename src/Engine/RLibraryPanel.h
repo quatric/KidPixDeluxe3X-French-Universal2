@@ -13,7 +13,7 @@
 #include "../QuickDraw/QDGrafPort.h"
 #include "../QuickDraw/QDText.h"
 
-enum { RLibraryPanelTabHeight = 24, RLibraryPanelRowHeight = 16, RLibraryPanelScrollWidth = 16 };
+enum { RLibraryPanelTabHeight = 24, RLibraryPanelRowHeight = 16, RLibraryPanelScrollWidth = 16, RLibraryPanelTabsPerRow = 12 };
 
 typedef struct RLibraryPanel {
     QDWindow *window;
@@ -27,7 +27,7 @@ typedef struct RLibraryPanel {
     void (*onChoose)(void *user, int itemIndex);   // an item was chosen (double press or Return)
     void *user;
     char tabTitles[RLIB_MAX_TABS][32];
-    int topOffset;                 // where the rows start below the top of the window: RLibraryPanelTabHeight, 0 with handles
+    int topOffset;                 // where the rows start below the top of the window: the tab rows' height, 0 with handles
     int handleWidth;               // the width of the column the stacked tab handles take at the right edge (0 without them)
     int skipTabs;                  // set by a host that draws the tab strip itself (with the original's art): RLibraryPanelDraw leaves it out
     int contentWidth, contentHeight;   // the window content size
@@ -46,6 +46,9 @@ RLibraryPanel *RLibraryPanelNewTabs(RLibraryList *list, const QDRect *content, c
 // window and the scroll bar sits left of the handles. Only for panels with two tabs; the host draws the handles (skipTabs is set).
 void RLibraryPanelUseHandles(RLibraryPanel *panel, int width, int height, int step);
 void RLibraryPanelSetTabTitle(RLibraryPanel *panel, int tab, const char *title);
+// The strip's tabs: one row, or two when there are more than RLibraryPanelTabsPerRow (3X's twenty stamp sets).
+int RLibraryPanelTabRows(int tabCount);
+void RLibraryPanelTabRect(int tabCount, int width, int tab, QDRect *r);
 void RLibraryPanelDispose(RLibraryPanel *panel);
 // Re-reads the list (after it was rebuilt): the scroll bar's range, the tab's selection scrolled into view.
 void RLibraryPanelRefresh(RLibraryPanel *panel);

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds and runs the whole port's tests: the C tests of the effects, engine and QuickDraw layers as arm64 and x86_64, the canvas test
 # in its four modes (plain, with the original's resources, with KP3D_ENGINE=1, both) and, with BUNDLE=1, the built app's click test.
-# KP3D_ORIG is the original UK Edition's Resources folder with its Libraries (default: the one under kidpix3d-work/uk-trial).
+# KP3D_ORIG is the original Kid Pix Deluxe 3X's Resources folder with its Libraries (default: the one under kidpix3d-work/deluxe3x).
 # SKIP_C=1 leaves out the C tests (an hour of builds) when only the Objective-C shell changed.
 cd "$(dirname "$0")/.." || exit 1
 mkdir -p build
-ORIG=${KP3D_ORIG:-/Volumes/SSD/larsen/kidpix3d-work/uk-trial/orig/Kid Pix 3D UK Edition.app/Contents/Resources}
+ORIG=${KP3D_ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x/orig/Kid Pix Deluxe 3X.app/Contents/Resources}
 fails=0
 note() { printf '%s\n' "$*"; }
 
@@ -55,16 +55,16 @@ if [ -x build/canvas_test ]; then
 fi
 
 # BUNDLE=1 builds the app and runs its click test with and without KP3D_ENGINE=1. The click test needs the original's data (stamps, toons,
-# movie), so it runs in a copy of the installed standalone app (KP3D_APP, default /Volumes/SSD/Applications/KID PIX 3D UK Edition.app) whose binary
+# movie), so it runs in a copy of the installed standalone app (KP3D_APP, default the fresh build/Kid Pix Deluxe 3X.app) whose binary
 # is replaced by the fresh build; the installed app itself is not touched.
 if [ -n "$BUNDLE" ]; then
-    APP=${KP3D_APP:-/Volumes/SSD/Applications/KID PIX 3D UK Edition.app}
+    APP=${KP3D_APP:-build/Kid Pix Deluxe 3X.app}
     sh tools/mkbundle.sh >build/mkbundle.log 2>&1 || { note "BUILD FAIL bundle"; fails=$((fails + 1)); }
     if [ -d "$APP" ]; then
         rm -rf build/clicktest.app && ditto "$APP" build/clicktest.app
-        rm -f "build/clicktest.app/Contents/MacOS/Kid Pix 3D" && cp "build/KID PIX 3D UK Edition.app/Contents/MacOS/Kid Pix 3D" "build/clicktest.app/Contents/MacOS/Kid Pix 3D"
+        rm -f "build/clicktest.app/Contents/MacOS/Kid Pix Deluxe 3X" && cp "build/Kid Pix Deluxe 3X.app/Contents/MacOS/Kid Pix Deluxe 3X" "build/clicktest.app/Contents/MacOS/Kid Pix Deluxe 3X"
         for e in "" 1; do
-            out=$(KP3D_ENGINE=$e KP3D_CLICKTEST=1 timeout 180 "build/clicktest.app/Contents/MacOS/Kid Pix 3D" 2>&1 | tail -1)
+            out=$(KP3D_ENGINE=$e KP3D_CLICKTEST=1 timeout 180 "build/clicktest.app/Contents/MacOS/Kid Pix Deluxe 3X" 2>&1 | tail -1)
             case $out in *"0 problems"*) ;; *) note "FAIL click test (engine='$e'): $out"; fails=$((fails + 1)) ;; esac
         done
     else

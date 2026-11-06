@@ -8,7 +8,7 @@ for t in qdrect qdregion qdpixmap qdgrafport qdgworld qdtext qdpicture qdevent q
         -framework CoreText -framework CoreGraphics -framework CoreFoundation -framework ImageIO || status=1
     for a in arm64 x86_64; do
         printf '%s %s: ' "$t" "$a"
-        KP3D_ORIG="${KP3D_ORIG:-/Volumes/SSD/larsen/kidpix3d-work/uk-trial/orig/Kid Pix 3D UK Edition.app/Contents/Resources/}" arch -$a build/${t}_test || status=1
+        KP3D_ORIG="${KP3D_ORIG:-$(cd .. && pwd)/kidpix3d-work/deluxe3x/orig/Kid Pix Deluxe 3X.app/Contents/Resources/}" arch -$a build/${t}_test || status=1
     done
 done
 exit $status

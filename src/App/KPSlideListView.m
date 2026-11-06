@@ -185,8 +185,11 @@ static const CGFloat kThumbW = 96, kPad = 10, kCaption = 18;
 // green and yellow scripts' opaque part) starts 21, 7 into that, 101 x 108, the picture well is 82 x 60 at 170 + 120c, 239 + 128r, the
 // number sits in the band above the well and the caption in the band below it.
 enum { kFirstArt = 5046, kArtCount = 5103 - 5046 + 1, kSlots = 12, kRowsShown = 3 };
-static NSRect HolderFrame(int slot) { return NSMakeRect(160 + 120 * (slot % 4), 220 + 128 * (slot / 4), 101, 108); }
-static NSRect HolderWell(int slot) { return NSMakeRect(170 + 120 * (slot % 4), 239 + 128 * (slot / 4), 82, 60); }
+// The white wells of Kid Pix Deluxe 3X's slide holders (Picker.MHK script 5058): 81 x 60, 123 apart across and 117 down (2.2.4's are
+// 82 x 60 at 170, 239, 120 and 128 apart).
+enum { kWellX = 161, kWellY = 263, kWellPitchX = 123, kWellPitchY = 117 };
+static NSRect HolderWell(int slot) { return NSMakeRect(kWellX + kWellPitchX * (slot % 4), kWellY + kWellPitchY * (slot / 4), 81, 60); }
+static NSRect HolderFrame(int slot) { NSRect w = HolderWell(slot); return NSMakeRect(w.origin.x - 10, w.origin.y - 19, 101, 108); }      // the frame round the well
 
 static void DrawUpright(CGImageRef image, NSRect r)
 {
@@ -267,6 +270,9 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     _holders = [console copyImageOfScript:5058 rect:&_holdersRect];
     static const int arrows[4] = {5060, 5063, 5067, 5066};
     for (int i = 0; i < 4; i++) _arrows[i] = [console copyImageOfScript:arrows[i] rect:&_arrowRect[i]];
+    // 3X's arrows stand above and below the holders, at 362, 149 and 362, 567, outside 2.2.4's area: the view takes them in
+    NSRect whole = NSUnionRect(area, NSUnionRect(_arrowRect[0], _arrowRect[1]));
+    if (!NSEqualRects(whole, area)) { [self setFrame:whole]; [self setBoundsOrigin:whole.origin]; }
     CGImageRef withIcon = [console copyImageOfScript:5068 rect:&_iconRect];
     if (withIcon && _art[5080 - kFirstArt]) _icon = ImageLess(withIcon, _iconRect, _art[5080 - kFirstArt], _artRect[5080 - kFirstArt], NSMakeRect(0, 50, 70, 100), &_iconRect);
     CGImageRelease(withIcon);
@@ -387,23 +393,28 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
 // The gap before the holder under the point, or after it past the holder's middle; slides only go between slides.
 - (NSUInteger)dropIndexForPoint:(NSPoint)p
 {
-    NSInteger col = (NSInteger)floor((p.x - 139) / 120), row = (NSInteger)floor((p.y - 213) / 128);
+    NSInteger col = (NSInteger)floor((p.x - (kWellX - 31)) / kWellPitchX), row = (NSInteger)floor((p.y - (kWellY - 26)) / kWellPitchY);
     col = MAX(0, MIN(col, 3));
     row = MAX(0, MIN(row, kRowsShown - 1));
-    NSInteger at = (_firstRow + row) * 4 + col + (p.x > 139 + 120 * col + 70 ? 1 : 0);
+    NSInteger at = (_firstRow + row) * 4 + col + (p.x > kWellX - 31 + kWellPitchX * col + 70 ? 1 : 0);
     return (NSUInteger)MAX(0, MIN(at, (NSInteger)[self.slideShow count]));
 }
 
 - (NSSize)contentSize { return self.bounds.size; }
 
-- (NSRect)arrowRect:(BOOL)up { return up ? NSMakeRect(679, 321, 48, 57) : NSMakeRect(679, 378, 48, 58); }
+- (NSRect)arrowRect:(BOOL)up      // where the arrow's art is (5060 and 5063)
+{
+    NSRect art = _arrowRect[up ? 0 : 1];
+    if (!NSIsEmptyRect(art)) return art;
+    return up ? NSMakeRect(679, 321, 48, 57) : NSMakeRect(679, 378, 48, 58);
+}
 
 - (NSRect)loadPictureRect
 {
     NSInteger chosen = self.selectedIndex >= 0 ? self.selectedIndex : _chosenEmpty;
     NSInteger slot = chosen - _firstRow * 4;
     if (!_icon || _editing || chosen < 0 || slot < 0 || slot >= kSlots) return NSZeroRect;
-    return NSOffsetRect(_iconRect, 120 * (slot % 4), 128 * (slot / 4));
+    return NSOffsetRect(_iconRect, kWellPitchX * (slot % 4), kWellPitchY * (slot / 4));
 }
 
 - (void)mouseDown:(NSEvent *)event
@@ -492,9 +503,10 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
     DrawUpright(_holders, _holdersRect);
     NSMutableParagraphStyle *centred = [[[NSMutableParagraphStyle alloc] init] autorelease];
     centred.alignment = NSTextAlignmentCenter;
-    NSDictionary *numberStyle = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.3 alpha:1]};
+    // 3X's holders have no light band under the well: the number and caption stand on the console's purple, so they are light
+    NSDictionary *numberStyle = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.92 alpha:1]};
     centred.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSDictionary *captionStyle = @{NSFontAttributeName: [NSFont systemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.25 alpha:1], NSParagraphStyleAttributeName: centred};
+    NSDictionary *captionStyle = @{NSFontAttributeName: [NSFont systemFontOfSize:9], NSForegroundColorAttributeName: [NSColor colorWithCalibratedWhite:0.92 alpha:1], NSParagraphStyleAttributeName: centred};
     CGContextRef cx = [[NSGraphicsContext currentContext] CGContext];
     for (int slot = 0; slot < kSlots; slot++) {
         NSInteger index = _firstRow * 4 + slot;
@@ -529,8 +541,7 @@ static const int kOptionSheet[3] = {5131, 5105, 5118}, kOptionPressed[3] = {5132
             NSInteger own = o == KPSlideOptionTransition ? [show transitionAtIndex:(NSUInteger)index] : KPSlideShowsTransition;
             CGImageRef icon = own != KPSlideShowsTransition && _transitionIcon ? _transitionIcon(own) : NULL;
             if (icon && CGImageGetWidth(icon) && CGImageGetHeight(icon)) {      // in the arrow's dark-framed box (25 x 20, 5 and 10 into 5131's arrow), fitted
-                static const int arrowTop[3] = {250, 374, 503};
-                NSRect box = NSMakeRect(147 + 120 * (slot % 4), arrowTop[slot / 4] + 10, 25, 20);
+                NSRect well = HolderWell(slot), box = NSMakeRect(well.origin.x - 23, well.origin.y + 18, 25, 20);
                 double k = MIN(box.size.width / CGImageGetWidth(icon), box.size.height / CGImageGetHeight(icon));
                 NSSize s = NSMakeSize(round(CGImageGetWidth(icon) * k), round(CGImageGetHeight(icon) * k));
                 CGContextSetInterpolationQuality(cx, kCGInterpolationHigh);

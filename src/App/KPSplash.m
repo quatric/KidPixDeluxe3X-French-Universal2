@@ -61,6 +61,9 @@
     MHKPlayer *_master;
     NSUInteger _tick, _movieTicks, _masterStart, _masterEnd;
     BOOL _movieRunning;
+    CGContextRef _title;            // Kid Pix Deluxe 3X: its title picture (tBMP 11000), which the master's frames patch in turn
+    NSUInteger _titleTick;          // the next master frame to patch into it
+    MHKPlayer *_kids;               // 3X: script 11001, the children waving in the bubble at the right, over and over
     NSString *_resources;
     int _phase;                     // 0 the card, 2 the movie
 }
@@ -184,6 +187,25 @@
     if (!_movieArchive) return NO;
     _master = MHKPlayerCreate(_movieArchive, 11000);
     if (!_master) { MHKArchiveClose(_movieArchive); _movieArchive = NULL; return NO; }
+    // Kid Pix Deluxe 3X's movie is its title picture (tBMP 11000: the monitor with the logo, the children, the microphone and the paint
+    // cans over the stars) and one 267 frame script whose cels patch pieces of it (the children waving, the microphone, a can lighting
+    // up); most of its frames carry none, so the patches stay where they were put. 3D's tBMP 11000 is an empty 28 byte stub.
+    size_t titleLength = 0;
+    const uint8_t *titleData = MHKArchiveResourceData(_movieArchive, MHK_TYPE('t', 'B', 'M', 'P'), 11000, &titleLength);
+    CGImageRef title = titleData && titleLength > 1024 ? MHKImageCreate(titleData, titleLength, NULL) : NULL;
+    if (title) {
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        _title = CGBitmapContextCreate(NULL, 1024, 768, 8, 0, cs, kCGImageAlphaPremultipliedLast);
+        CGColorSpaceRelease(cs);
+        CGContextDrawImage(_title, CGRectMake(0, 0, 1024, 768), title);
+        CGImageRelease(title);
+        _kids = MHKPlayerCreate(_movieArchive, 11001);
+        _stages = [[NSArray alloc] init];
+        _movieTicks = MHKPlayerFrameCount(_master);
+        _masterStart = 0;
+        _masterEnd = _movieTicks;
+        return [self runStartupMovie:NO];
+    }
     // ids of each stage, drawn in this order; a negative id is a sprite that does not hold the chain up (still props or a small sprite beside
     // it). The stage comes over the still monitor, whose screen would tint it apart from the firefly's cels, which carry the stage untinted.
     int plan[][8] = { {11002}, {11005}, {11004}, {-11006, -11010, -11003, -11001, 11007}, {11011}, {11008, 11009}, {11012} };
@@ -211,6 +233,12 @@
     }
     _stages = [stages retain];
     _movieTicks = start;
+    return [self runStartupMovie:YES];
+}
+
+// Plays the movie set up by beginStartupMovie: its sound, and its frames at the scripts' tempo, over the stars when sky is set.
+- (BOOL)runStartupMovie:(BOOL)sky
+{
     _phase = 2;
     if (_sound) [_sound stop];       // the card's sound
     [_timer invalidate]; [_timer release]; _timer = nil;
@@ -227,7 +255,7 @@
     _view.letterbox = YES;
     _view.scaleUp = YES;
     _window.backgroundColor = [NSColor blackColor];
-    MHKArchive *stars = MHKArchiveOpen([KPResourcePath(_resources, @"Data/StarySky.MHK") fileSystemRepresentation]);   // the page object draws the movie over StarySky
+    MHKArchive *stars = !sky ? NULL : MHKArchiveOpen([KPResourcePath(_resources, @"Data/StarySky.MHK") fileSystemRepresentation]);   // the page object draws the movie over StarySky
     size_t skyLength = 0;
     const uint8_t *skyData = stars ? MHKArchiveResourceData(stars, MHK_TYPE('t', 'B', 'M', 'P'), 6000, &skyLength) : NULL;
     if (skyData) _view.sky = MHKImageCreate(skyData, skyLength, NULL);
@@ -247,6 +275,15 @@ static int64_t KPShownFrame(const MHKPlayer *p, uint32_t index)
 // The stage at tick: every sprite of a started stage at its frame (the last one held, until its end), then the master's, over the dark blue of the sky.
 - (CGImageRef)copyMovieImageAtTick:(NSUInteger)tick
 {
+    if (_title) {       // 3X: the master's frames up to tick patched into the title picture
+        for (; _titleTick <= tick && _titleTick < MHKPlayerFrameCount(_master); _titleTick++)
+            if (!CGRectIsNull(MHKPlayerContentBounds(_master, (uint32_t)_titleTick))) MHKPlayerDrawFrameAt(_master, (uint32_t)_titleTick, _title, MHKPlayerOrigin(_master).x, MHKPlayerOrigin(_master).y, 768);
+        if (_kids && MHKPlayerFrameCount(_kids)) {
+            int64_t f = KPShownFrame(_kids, (uint32_t)(tick % MHKPlayerFrameCount(_kids)));
+            if (f >= 0) MHKPlayerDrawFrameAt(_kids, (uint32_t)f, _title, MHKPlayerOrigin(_kids).x, MHKPlayerOrigin(_kids).y, 768);
+        }
+        return CGBitmapContextCreateImage(_title);
+    }
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef c = CGBitmapContextCreate(NULL, 1024, 768, 8, 0, cs, kCGImageAlphaPremultipliedLast);
     if (!_view.sky) { CGContextSetRGBFillColor(c, 0.04, 0.04, 0.16, 1); CGContextFillRect(c, CGRectMake(0, 0, 1024, 768)); }
@@ -308,6 +345,8 @@ static int64_t KPShownFrame(const MHKPlayer *p, uint32_t index)
     for (NSArray *stage in _stages) for (NSDictionary *d in stage) MHKPlayerFree([d[@"p"] pointerValue]);
     [_stages release];
     if (_master) MHKPlayerFree(_master);
+    CGContextRelease(_title);
+    if (_kids) MHKPlayerFree(_kids);
     if (_movieArchive) MHKArchiveClose(_movieArchive);
     [_resources release];
     if (_player) MHKPlayerFree(_player);

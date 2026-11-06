@@ -9,7 +9,7 @@
 
 #define RLIB_MAX_ITEMS 8192
 #define RLIB_NAME 64
-#define RLIB_MAX_TABS 16   // the toons and stickers panels use two; the stamp panel has one tab per set
+#define RLIB_MAX_TABS 24   // the toons and stickers panels use two; the stamp panel has one tab per set (3X has 20)
 
 typedef struct {
     char name[RLIB_NAME];

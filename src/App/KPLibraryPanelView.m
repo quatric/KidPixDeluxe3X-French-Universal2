@@ -138,15 +138,17 @@ static void KPPanelChoose(void *user, int item)
         return;
     }
     int tabs = _panel->tabCount;
-    NSRect strip = NSMakeRect(0, 0, _width, RLibraryPanelTabHeight);
+    NSRect strip = NSMakeRect(0, 0, _width, RLibraryPanelTabRows(tabs) * RLibraryPanelTabHeight);
     [_bar drawInRect:strip fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
     for (int t = 0; t < tabs; t++) {
-        NSRect r = NSMakeRect(t * _width / tabs, 0, _width / tabs, RLibraryPanelTabHeight);
+        QDRect q;
+        RLibraryPanelTabRect(tabs, _width, t, &q);
+        NSRect r = NSMakeRect(q.left, q.top, q.right - q.left, q.bottom - q.top);
         NSImage *piece = _panel->list->tab == t ? _tabLocked[0] : _tabNormal[0];
         [piece drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
         NSString *title = [NSString stringWithUTF8String:_panel->tabTitles[t]];
         NSSize ts = [title sizeWithAttributes:attributes];
-        [title drawAtPoint:NSMakePoint(NSMinX(r) + MAX(2, (r.size.width - ts.width) / 2), (RLibraryPanelTabHeight - ts.height) / 2) withAttributes:attributes];
+        [title drawAtPoint:NSMakePoint(NSMinX(r) + MAX(2, (r.size.width - ts.width) / 2), NSMinY(r) + (RLibraryPanelTabHeight - ts.height) / 2) withAttributes:attributes];
     }
 }
 

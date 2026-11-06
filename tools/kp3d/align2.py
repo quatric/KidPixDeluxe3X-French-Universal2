@@ -1,4 +1,4 @@
-import json,re
+import json,os,re
 ents=json.load(open('tree2.json'))
 fl=[e['path'] for e in ents if e['type']=='file']
 # logical files: Archive.zp part (records 0..57) + KPS3 part
@@ -43,7 +43,7 @@ print('---tail')
 for i in range(len(fl2)-8,len(L)):
     print(i,(fl2[i] if i<len(fl2) else '-')[-60:],kind(L[i][2]),len(L[i][2]),L[i][1])
 import os,re
-root='/Volumes/SSD/larsen/kidpix3d-work/orig/Kid Pix 3D.app'
+root=os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../kidpix3d-work/orig/Kid Pix 3D.app')
 ents=json.load(open('tree2.json'))
 j=0;nfiles=0
 extra=['Contents/Resources/AdminGlobalDefaults.plist','Contents/Resources/AdminUserDefaults.plist','Contents/Resources/Application.icns','Contents/Resources/Library.icns','Contents/Resources/Page Document.icns','Contents/Resources/Project Document.icns','Contents/Resources/Template.icns']

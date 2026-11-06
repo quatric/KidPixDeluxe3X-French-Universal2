@@ -166,6 +166,16 @@ static NSArray *KPEraseEffects(void)
 static BOOL KPCutPolyChosen;      // the cut tray's polygon cell was the one chosen (Cut free in its polygon mode)
 static int KPOptionsShown, KPOptionsShownSet;      // the row's kind, and for the stamps the library shown
 
+// The app's name as the bundle gives it (Kid Pix Deluxe 3X), for the window and the application menu.
+static NSString *KPAppName(void)
+{
+    return [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] ?: @"Kid Pix Deluxe 3X";
+}
+
+// The OK and Cancel pair of the dialogs (EnterName, RABCTextDlg, TimerSettings, TransSound, RPickBgColorDlg, SlideShow): the left button, whose art
+// says Cancel, sends 1395, and the right one, OK, sends 1396, in Kid Pix 3D's art as in Deluxe 3X's. Login's 1395 is its Cancel and Pronounce's its Done.
+enum { KPDialogCancel = 1395, KPDialogOK = 1396 };
+
 @interface KPAppDelegate : NSObject <NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate>
 @property (nonatomic, retain) NSWindow *window;
 @property (nonatomic, retain) KPCanvasView *canvas;
@@ -1011,7 +1021,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable;
     if (!KPDebugUI()) style |= NSWindowStyleMaskResizable;      // the full screen button needs a resizable window
     self.window = [[[NSWindow alloc] initWithContentRect:frame styleMask:style backing:NSBackingStoreBuffered defer:NO] autorelease];
-    [self.window setTitle:@"Kid Pix 3D"];
+    [self.window setTitle:KPAppName()];
     if (!KPDebugUI()) {
         [self.window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
         [self.window setBackgroundColor:[NSColor blackColor]];
@@ -1715,10 +1725,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
     [self showColorPicker:nil];
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.5]];
-    { NSView *pv = self.colorPickerView ?: [self.colorPickerWindow contentView]; NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:pv.bounds]; [pv cacheDisplayInRect:pv.bounds toBitmapImageRep:rep];
-      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/picker.png" atomically:YES];
+    if (getenv("KP3D_UITEST_PNGS")) { NSString *dir = [NSString stringWithUTF8String:getenv("KP3D_UITEST_PNGS")];
+      NSView *pv = self.colorPickerView ?: [self.colorPickerWindow contentView]; NSBitmapImageRep *rep = [pv bitmapImageRepForCachingDisplayInRect:pv.bounds]; [pv cacheDisplayInRect:pv.bounds toBitmapImageRep:rep];
+      [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingPathComponent:@"picker.png"] atomically:YES];
       NSView *cv = [self.window contentView]; NSBitmapImageRep *r2 = [cv bitmapImageRepForCachingDisplayInRect:cv.bounds]; [cv cacheDisplayInRect:cv.bounds toBitmapImageRep:r2];
-      [[r2 representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"/Volumes/SSD/larsen/claude-tmp/main.png" atomically:YES]; }
+      [[r2 representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[dir stringByAppendingPathComponent:@"main.png"] atomically:YES]; }
     BOOL inside = [KPDialogStage() showsDialog:self.colorPickerView];      // the splat is in the main window, not a window of its own
     if (!inside && ![self.colorPickerWindow isVisible]) { bad++; NSLog(@"uitest: the colour picker did not come up"); }
     NSLog(@"uitest: colour picker inside the window=%d, own window visible=%d", inside, [self.colorPickerWindow isVisible]);
@@ -1795,11 +1806,14 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             NSInteger regular = [self.pickerTable numberOfRows];
             [self.pickerTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)MIN(regular - 1, (NSInteger)1)] byExtendingSelection:NO];
             NSInteger remembered = [self.pickerTable selectedRow];
-            [self.pickerTabs setSelectedSegment:1];
-            [self pickerTabChanged:nil];
-            EXPECT([self.pickerTable numberOfRows] > 0 && [self.pickerTable selectedRow] == 0);
-            [self.pickerTabs setSelectedSegment:0];
-            [self pickerTabChanged:nil];
+            EXPECT([self.pickerTabs isHidden] == ![self hasThreeDToons]);      // 3X: one list, no 3D tab
+            if ([self hasThreeDToons]) {
+                [self.pickerTabs setSelectedSegment:1];
+                [self pickerTabChanged:nil];
+                EXPECT([self.pickerTable numberOfRows] > 0 && [self.pickerTable selectedRow] == 0);
+                [self.pickerTabs setSelectedSegment:0];
+                [self pickerTabChanged:nil];
+            }
             EXPECT([self.pickerTable selectedRow] == remembered && [self.pickerTable numberOfRows] == regular);
             [self pickerPlay:nil];
             EXPECT([self.toonWindow isVisible] && [self.toonView frameCount] > 1);
@@ -1845,6 +1859,10 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             EXPECT([self.panelView drainEvents] == 2);
             EXPECT(![[self.toonWindow title] length] || [self.toonWindow isVisible]);
             EXPECT([self.toonView frameCount] > 1);
+            BOOL threeD = [self hasThreeDToons];
+            EXPECT(self.panelView.hasHandles == (threeD && self.panelView.hasChrome));      // 3X: the toons' one list, without the two tabs' handles
+            NSUInteger placed = self.canvas.threeDObjectCount;
+            if (threeD) {
             QDPoint tab1 = KPTabPoint(self.panelView.panel, 1);
             QDPostEvent(QDMouseDown, 0, tab1, 0, 300);
             EXPECT([self.panelView drainEvents] == 1 && self.panelView.panel->list->tab == 1);
@@ -1856,7 +1874,6 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             QDPostEvent(QDKeyDown, 13, nowhere, 0, 500);
             EXPECT([self.panelView drainEvents] == 1 && [[self.toonWindow title] containsString:@"(3D)"]);
             // Place toon puts the 3D toon just played on the page as an object, with all its frames, at the centre of the picture
-            NSUInteger placed = self.canvas.threeDObjectCount;
             [self placeToon:nil];
             EXPECT(self.canvas.threeDObjectCount == placed + 1 && [self.canvas threeDObjectFrameCountAtIndex:placed] > 1);
             EXPECT([self.canvas threeDObjectPointAtIndex:placed].x > 100);
@@ -1889,6 +1906,12 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
                 }
                 [self dropTrayBrowser];
             }
+            }
+            else if (self.easel) {      // 3X: the Animations tray is the regular toons' list alone
+                [self showAnimationsTab:YES];
+                EXPECT(self.trayBrowserKind == 8 && [self.trayEntries count] > 0 && NSIsEmptyRect([self.easel rectForMessage:302]));
+                [self dropTrayBrowser];
+            }
             // Add Page to Slide Show takes the page as it is, with the placed toon; two pages make a two slide show
             [self addSlide:nil];
             int16_t blip[400];
@@ -1918,7 +1941,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             self.slideListView.openHandler(1);
             EXPECT(self.canvas.threeDObjectCount == 0 && [self.canvas canUndo]);
             [self.canvas undo];
-            EXPECT(self.canvas.threeDObjectCount == placed + 1);
+            EXPECT(self.canvas.threeDObjectCount == placed + (threeD ? 1 : 0));
             [self addSlide:nil];                                    // an open list takes the new slide in
             EXPECT(self.slideShow.count == 3 && [self.slideListView contentSize].width > 3 * 106);
             [self.slideListView setSelectedIndex:1];                // Replace Selected Slide keeps the time and takes the page's sound
@@ -2061,7 +2084,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             // the tab strip is the original's art (tSCR 18289, 18290, 18315 of Tp.MHK) when the app has it
             NSString *tp = KPResourcePath([[NSBundle mainBundle] resourcePath], @"en.lproj/Data/Tools/Tp.MHK");
             if ([[NSFileManager defaultManager] fileExistsAtPath:tp])
-                EXPECT(self.panelView.hasChrome && self.panelView.hasHandles && self.panelView.panel->handleWidth == 42 && self.panelView.panel->topOffset == 0);
+                EXPECT(self.panelView.hasChrome && (![self hasThreeDToons] || (self.panelView.hasHandles && self.panelView.panel->handleWidth == 42 && self.panelView.panel->topOffset == 0)));
             if (getenv("KP3D_PANEL_PNG"))
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_PANEL_PNG")] atomically:YES];
             printf("toon panel: %d dark pixels, tab %d, played %s\n", dark, self.panelView.panel->list->tab, [[self.toonWindow title] UTF8String]);
@@ -2105,6 +2128,11 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             // one tab per stamp set (Stamps/*.klb): the tabs' rows add up to all the pictures, a press on a tab shows that set
             RLibraryPanel *panel = self.panelView.panel;
             EXPECT([self.panelWindow isVisible] && self.panelKind == 2 && panel->tabCount == (int)[[self stampSetEntries] count] && panel->tabCount > 2);
+            if (getenv("KP3D_STAMPPANEL_PNG")) {
+                NSBitmapImageRep *srep = [self.panelView bitmapImageRepForCachingDisplayInRect:[self.panelView bounds]];
+                [self.panelView cacheDisplayInRect:[self.panelView bounds] toBitmapImageRep:srep];
+                [[srep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_STAMPPANEL_PNG")] atomically:YES];
+            }
             int total = 0;
             for (int t = 0; t < panel->tabCount; t++) {
                 RLibraryListSelectTab(self.panelList, t);
@@ -2129,7 +2157,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
             printf("stamp panel: %d stamps\n", RLibraryPanelRowCount(self.panelView.panel));
             [self.panelWindow orderOut:nil];
         }
-        if ([title isEqualToString:@"Movie"]) {
+        if ([title isEqualToString:@"Movie"] && [KPLibraryNames(@"Movies") count]) {      // 3X has no Movies library
             // on the console the movie goes on the page (a movie object), in the debug layout into the movie window
             EXPECT(self.movieAsset != nil && (self.easel ? self.canvas.movieObjectCount > 0 : [self.movieWindow isVisible]));
             printf("movie: %s, %lu on the page\n", [[self.movieWindow title] UTF8String] ?: "", (unsigned long)self.canvas.movieObjectCount);
@@ -2158,7 +2186,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     EXPECT([[transition title] isEqualToString:KPTransitionName(KPTransitionFade)]);
     // the Frame panel (Frames.klb): the frames of the three categories, as many in each as FramesCategories.plist lists (25, 5 and 6 in
     // 2.2.4 and the Spanish Edition; 12, 5 and 6 in the UK Edition), and choosing one puts a 3D object on the page
-    if (getenv("KP3D_LIBRARIES")) {
+    if (getenv("KP3D_LIBRARIES") && [[self frameEntries] count]) {      // 3X has no costume frames
         NSArray *frames = [self frameEntries];
         NSDictionary *listed = [NSDictionary dictionaryWithContentsOfFile:KPResourcePath([NSString stringWithUTF8String:getenv("KP3D_RESOURCES")], @"en.lproj/FramesCategories.plist")];
         NSArray *categories = KPFrameCategoryNames();
@@ -2537,6 +2565,16 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
     }
 }
 
+// Whether the edition has 3D toons (Toons/3D*.klb): Kid Pix 3D does; Kid Pix Deluxe 3X has only the 2D ones, and no 3D tab in its
+// Animations tray (Tp.MHK has no MBTN 18902, the 3D and Regular tabs).
+- (BOOL)hasThreeDToons
+{
+    if (!getenv("KP3D_LIBRARIES")) return NO;
+    for (NSString *name in KPLibraryNames(@"Toons"))
+        if ([name hasPrefix:@"3D"] && [[name pathExtension] isEqualToString:@"klb"]) return YES;
+    return NO;
+}
+
 // Plays the next toon of Toons/*.klb in a window: the 2D (Flash) toons, then the 3D ones.
 // The toons of Toons/*.klb: the 2D (Flash) toons, then the 3D ones, as {library path, id, is3D}.
 - (NSArray *)toonEntries
@@ -2748,7 +2786,7 @@ static BOOL KPFullScreenReached;                // once full screen, leaving it 
         [content addSubview:scroll];
     }
     [self.pickerWindow setTitle:self.pickerStamps ? @"Stamps" : stickers ? @"Stickers" : @"Toons"];
-    [self.pickerTabs setHidden:self.pickerStamps];
+    [self.pickerTabs setHidden:self.pickerStamps || (!stickers && ![self hasThreeDToons])];      // 3X: its toons are all 2D
     [self.pickerTabs setLabel:stickers ? @"Stickers" : @"Toons" forSegment:0];
     [self.pickerTabs setLabel:stickers ? @"Flags" : @"3D toons" forSegment:1];
     [self.pickerTabs setSelectedSegment:0];
@@ -3146,6 +3184,11 @@ static id KPThumbnail(CGImageRef image)
 - (void)showAnimationsTab:(BOOL)threeD
 {
     [self dropTrayBrowser];
+    if (![self hasThreeDToons]) {      // 3X: the tray is the regular toons' list alone, with no 3D and Regular tabs
+        [self.easel showTrayTables:@[@18901] backdrop:0];
+        [self showTrayBrowserKind:8];
+        return;
+    }
     [self.easel showTrayTables:@[@18902, threeD ? @18900 : @18901] backdrop:0];      // the regular list's own field (18901, messages 18801 to 18803 too)
     [self showTrayBrowserKind:threeD ? 7 : 8];
 }
@@ -3249,7 +3292,11 @@ static void KPPopUpFieldMenu(NSMenu *menu, KPEaselView *easel, int message, NSIn
         stampCategories[t] = (int)t;
         // the set's library name cut to the tab's width ("Adv" for Adventure.klb)
         NSString *setName = t < [stampSetPaths count] ? [[stampSetPaths[t] lastPathComponent] stringByDeletingPathExtension] : @"";
-        [stampTitles addObject:[setName substringToIndex:MIN((NSUInteger)3, [setName length])]];
+        NSString *cut = [setName substringToIndex:MIN((NSUInteger)3, [setName length])];
+        unichar last = [setName length] > 3 ? [setName characterAtIndex:[setName length] - 1] : 0;
+        if (last >= '0' && last <= '9')     // "To1" and "To2" for 3X's Toonies1 and Toonies2
+            cut = [NSString stringWithFormat:@"%@%C", [setName substringToIndex:2], last];
+        [stampTitles addObject:cut];
     }
     while ([stampTitles count] > MAX([stampSetPaths count], 2))
         [stampTitles removeLastObject];
@@ -3259,7 +3306,7 @@ static void KPPopUpFieldMenu(NSMenu *menu, KPEaselView *easel, int message, NSIn
         [frameTitles addObject:[plain substringToIndex:MIN((NSUInteger)3, [plain length])]];
     }
     KPAppDelegate *me = self;
-    NSArray *titles = kind == 0 ? @[@"Toons", @"3D toons"] : kind == 1 ? @[@"Stickers", @"Flags"] : kind == 3 ? frameTitles : stampTitles;
+    NSArray *titles = kind == 0 ? ([self hasThreeDToons] ? @[@"Toons", @"3D toons"] : @[@"Toons"]) : kind == 1 ? @[@"Stickers", @"Flags"] : kind == 3 ? frameTitles : stampTitles;
     self.panelView = [[[KPLibraryPanelView alloc] initWithList:self.panelList categories:kind == 0 ? toonCategories : kind == 1 ? stickerCategories : kind == 3 ? frameCategories : stampCategories tabTitles:titles onChoose:^(int item) {
         NSArray *entry = me.panelEntries[[NSString stringWithUTF8String:me.panelList->items[item].name]];
         if (!entry)
@@ -3460,7 +3507,7 @@ static NSArray<AVSpeechSynthesisVoice *> *KPReadAloudVoices(void);
 static NSString *KPReadVoiceID(void);
 static AVSpeechSynthesisVoice *KPDefaultReadAloudVoice(void);
 
-// The Text tray's three fields: the font's name in its own face, the size, and the read-aloud voice (measured on the tray's art).
+// The Text tray's three fields: the font's name in its own face, the size, and the read-aloud voice (measured on the tray's art). 3X draws them further right than 2.2.4.
 - (void)showTextTrayLabels
 {
     if (self.easel.trayTable != 9383) return;
@@ -3469,15 +3516,15 @@ static AVSpeechSynthesisVoice *KPDefaultReadAloudVoice(void);
     NSDictionary *dark = @{NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.1 green:0.12 blue:0.3 alpha:1]};
     NSMutableDictionary *attrs = [[dark mutableCopy] autorelease];
     attrs[NSFontAttributeName] = face;
-    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:face.displayName ?: ps attributes:attrs] autorelease] inRect:NSMakeRect(150, 659, 107, 30) forMessage:210];
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:face.displayName ?: ps attributes:attrs] autorelease] inRect:NSMakeRect(171, 659, 100, 30) forMessage:210];
     attrs[NSFontAttributeName] = [NSFont boldSystemFontOfSize:13];
     NSString *size = [NSString stringWithFormat:@"%.0f", self.canvas.textSize / [self.canvas pageScale]];      // in the original's points
-    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:size attributes:attrs] autorelease] inRect:NSMakeRect(306, 659, 28, 30) forMessage:211];
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:size attributes:attrs] autorelease] inRect:NSMakeRect(322, 659, 26, 30) forMessage:211];
     NSString *voiceID = KPReadVoiceID();
     AVSpeechSynthesisVoice *voice = voiceID ? [AVSpeechSynthesisVoice voiceWithIdentifier:voiceID] : nil;
     NSString *name = voice.name ?: KPDefaultReadAloudVoice().name ?: @"";
     attrs[NSFontAttributeName] = [NSFont systemFontOfSize:14];
-    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:name attributes:attrs] autorelease] inRect:NSMakeRect(624, 675, 107, 30) forMessage:231];
+    [self.easel setLabel:[[[NSAttributedString alloc] initWithString:name attributes:attrs] autorelease] inRect:NSMakeRect(654, 675, 98, 30) forMessage:231];
 }
 
 // The arrows beside the size: the open text's selection (or all of it) two points bigger or smaller, else the size of the next box.
@@ -3611,7 +3658,7 @@ static NSString *KPSayItThisWay(NSString *text)
     [KPReadAloudSynth speakUtterance:u];
 }
 
-// "Give your page a name" (EnterName of the original): its OK 1395 hands the typed name to `done`, Cancel 1396 closes without it.
+// "Give your page a name" (EnterName of the original): its OK (1396) hands the typed name to `done`, Cancel (1395) closes without it.
 - (void)askPageName:(void (^)(NSString *name))done
 {
     const char *res = getenv("KP3D_RESOURCES");
@@ -3620,7 +3667,7 @@ static NSString *KPSayItThisWay(NSString *text)
     NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Page Name";
     w.releasedWhenClosed = NO;
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(124, 106, 248, 26)] autorelease];
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(92, 79, 254, 24)] autorelease];     // in 3X's name box (script 7201, its outline at 88, 76, 262 x 30)
     field.stringValue = @"My Picture";
     field.bordered = NO;
     field.drawsBackground = NO;
@@ -3630,8 +3677,8 @@ static NSString *KPSayItThisWay(NSString *text)
     __block NSWindow *win = w;
     void (^finish)(NSString *) = [[done copy] autorelease];
     view.messageHandler = ^(int message) {
-        if (message != 1395 && message != 1396) return;
-        NSString *name = message == 1395 ? [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
+        if (message != KPDialogOK && message != KPDialogCancel) return;
+        NSString *name = message == KPDialogOK ? [field.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] : nil;
         [win close];
         me.nameDialog = nil;
         finish(name.length ? name : nil);
@@ -4528,12 +4575,14 @@ static NSString *KPSayItThisWay(NSString *text)
 
 - (void)installMenus
 {
+    NSString *appName = KPAppName();
+    BOOL threeD = [self hasThreeDToons];      // Kid Pix Deluxe 3X: no 3D toons, frames, anaglyph or glasses
     NSMenu *bar = [[[NSMenu alloc] init] autorelease];
     NSMenuItem *appItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:appItem];
-    NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:KPLocalized(@"Kid Pix 3D", @"Kid Pix 3D")] autorelease];
+    NSMenu *appMenu = [[[NSMenu alloc] initWithTitle:appName] autorelease];
     [[appMenu addItemWithTitle:KPLocalized(@"Preferences\u2026", @"Preferences\u2026") action:@selector(showPreferences:) keyEquivalent:@","] setTarget:self];
-    [appMenu addItemWithTitle:KPLocalized(@"Quit Kid Pix 3D", @"Quit Kid Pix 3D") action:@selector(terminate:) keyEquivalent:@"q"];
+    [appMenu addItemWithTitle:[NSString stringWithFormat:@"%@ %@", KPLocalized(@"Quit", @"Quit"), appName] action:@selector(terminate:) keyEquivalent:@"q"];
     [appItem setSubmenu:appMenu];
     NSMenuItem *fileItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:fileItem];
@@ -4541,9 +4590,11 @@ static NSString *KPSayItThisWay(NSString *text)
     [[file addItemWithTitle:KPLocalized(@"Open Picture\u2026", @"Open Picture\u2026") action:@selector(openPicture:) keyEquivalent:@"o"] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Save Picture\u2026", @"Save Picture\u2026") action:@selector(savePicture:) keyEquivalent:@"s"] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Export With Toons\u2026", @"Export With Toons\u2026") action:@selector(exportPicture:) keyEquivalent:@""] setTarget:self];
-    NSMenuItem *anaglyphItem = [file addItemWithTitle:KPLocalized(@"Export As Anaglyph\u2026", @"Export As Anaglyph\u2026") action:@selector(exportPicture:) keyEquivalent:@""];
-    [anaglyphItem setTarget:self];
-    [anaglyphItem setTag:1];
+    if (threeD) {
+        NSMenuItem *anaglyphItem = [file addItemWithTitle:KPLocalized(@"Export As Anaglyph\u2026", @"Export As Anaglyph\u2026") action:@selector(exportPicture:) keyEquivalent:@""];
+        [anaglyphItem setTarget:self];
+        [anaglyphItem setTag:1];
+    }
     [[file addItemWithTitle:KPLocalized(@"Add Page to Slide Show", @"Add Page to Slide Show") action:@selector(addSlide:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Save Slide Show\u2026", @"Save Slide Show\u2026") action:@selector(saveSlideShow:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Open Slide Show\u2026", @"Open Slide Show\u2026") action:@selector(openSlideShow:) keyEquivalent:@""] setTarget:self];
@@ -4621,14 +4672,14 @@ static NSString *KPSayItThisWay(NSString *text)
     [file addItemWithTitle:KPLocalized(@"Export Movie to Music\u2026", @"Export Movie to Music\u2026") action:@selector(exportMovieToMusic:) keyEquivalent:@""].target = self;
     NSMenuItem *movieItem = [file addItemWithTitle:KPLocalized(@"Export Movie\u2026", @"Export Movie\u2026") action:@selector(exportMovie:) keyEquivalent:@""];
     [movieItem setTarget:self];
-    [[file addItemWithTitle:KPLocalized(@"Choose Frame\u2026", @"Choose Frame\u2026") action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
+    if ([[self frameEntries] count]) [[file addItemWithTitle:KPLocalized(@"Choose Frame\u2026", @"Choose Frame\u2026") action:@selector(chooseFrame:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Idea Machine\u2026", @"Idea Machine\u2026") action:@selector(openIdeaMachine:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Import Picture\u2026", @"Import Picture\u2026") action:@selector(importPicture:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Import Background\u2026", @"Import Background\u2026") action:@selector(importBackground:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Record Video\u2026", @"Record Video\u2026") action:@selector(recordVideo:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Add Sound\u2026", @"Add Sound\u2026") action:@selector(addSound:) keyEquivalent:@""] setTarget:self];
     [[file addItemWithTitle:KPLocalized(@"Remove Last Sound", @"Remove Last Sound") action:@selector(removeLastSound:) keyEquivalent:@""] setTarget:self];
-    [[file addItemWithTitle:KPLocalized(@"3D Glasses", @"3D Glasses") action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
+    if (threeD) [[file addItemWithTitle:KPLocalized(@"3D Glasses", @"3D Glasses") action:@selector(toggleGlasses:) keyEquivalent:@""] setTarget:self];
     [fileItem setSubmenu:file];
     NSMenuItem *editItem = [[[NSMenuItem alloc] init] autorelease];
     [bar addItem:editItem];
@@ -5165,7 +5216,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     [self showToolOptions];
 }
 
-// The Letters brush's text (RABCTextDlg of the original: OK 1395, Cancel 1396); the entry field sits over the dialog's white box.
+// The Letters brush's text (RABCTextDlg of the original: OK (1396), Cancel (1395)); the entry field sits over the dialog's white box.
 - (void)showAlphabetTextDialog:(id)sender
 {
     const char *res = getenv("KP3D_RESOURCES");
@@ -5188,8 +5239,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     [view addSubview:field];
     __block KPAppDelegate *me = self;
     view.messageHandler = ^(int message) {
-        if (message == 1395) me.canvas.abcText = field.stringValue;
-        if (message == 1395 || message == 1396) [me.abcDialog close];
+        if (message == KPDialogOK) me.canvas.abcText = field.stringValue;
+        if (message == KPDialogOK || message == KPDialogCancel) [me.abcDialog close];
     };
     w.contentView = view;
     self.abcDialog = w;
@@ -5198,7 +5249,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 }
 
 // Advance to Next Slide (TimerSettings of the original): the seconds a slide stays (the arrows 1410 and 1412 step them) and the way it gives
-// way (the radio buttons 1407 to 1470); OK 1395 saves the seconds as the slide interval, "Apply to all slides" 1462 sets every slide of the show.
+// way (the radio buttons 1407 to 1470); OK (1396) saves the seconds as the slide interval, "Apply to all slides" 1462 sets every slide of the show.
 - (void)showTimerSettings:(id)sender { [self showTimerSettingsForSlide:-1]; }
 
 // The same for one slide (a slide's Page Advance Options button in Edit Transitions mode): the box and the buttons start at that slide's
@@ -5212,7 +5263,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Slide Show Timer";
     w.releasedWhenClosed = NO;
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(199, 124, 35, 22)] autorelease];     // on the seconds box (script 17006)
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(187, 83, 33, 22)] autorelease];     // on the seconds box (script 17006), right of 3X's arrows
     field.stringValue = [NSString stringWithFormat:@"%g", slide >= 0 ? [self.slideShow secondsAtIndex:(NSUInteger)slide] : [KPPreferences doubleForTag:KPPrefSlideInterval]];
     field.textColor = NSColor.whiteColor;      // the box is navy
     field.alignment = NSTextAlignmentCenter;
@@ -5235,9 +5286,9 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         else if (message == 1410) field.stringValue = [NSString stringWithFormat:@"%g", seconds + 1];
         else if (message == 1412) field.stringValue = [NSString stringWithFormat:@"%g", MAX(1.0, seconds - 1)];
         else if (message == 1462) { [me.slideShow setSecondsForAllSlides:seconds]; [me.slideShow setAdvanceForAllSlides:advance]; [me.lightboard setNeedsDisplay:YES]; }
-        else if (message == 1395 && slide >= 0) { [me.slideShow setSeconds:seconds atIndex:(NSUInteger)slide]; [me.slideShow setAdvance:advance atIndex:(NSUInteger)slide]; [me.lightboard setNeedsDisplay:YES]; [win close]; }
-        else if (message == 1395) { [KPPreferences setValue:@(seconds) forTag:KPPrefSlideInterval]; [win close]; }
-        else if (message == 1396) [win close];
+        else if (message == KPDialogOK && slide >= 0) { [me.slideShow setSeconds:seconds atIndex:(NSUInteger)slide]; [me.slideShow setAdvance:advance atIndex:(NSUInteger)slide]; [me.lightboard setNeedsDisplay:YES]; [win close]; }
+        else if (message == KPDialogOK) { [KPPreferences setValue:@(seconds) forTag:KPPrefSlideInterval]; [win close]; }
+        else if (message == KPDialogCancel) [win close];
     };
     w.contentView = view;
     self.timerDialog = w;
@@ -5246,8 +5297,8 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 }
 
 // Transitions and Sounds (TransSound of the original): the transition the slide show uses and the sound it plays with it; the original's picture
-// grids are replaced by two pop-up menus laid over its Transition and Sound fields. OK 1395 and "Apply to all slides" 1462 keep the choice,
-// Cancel 1396 closes; Preview 1433 is not supported.
+// grids are replaced by two pop-up menus laid over its Transition and Sound fields. OK (1396) and "Apply to all slides" 1462 keep the choice,
+// Cancel (1395) closes; Preview 1433 is not supported.
 - (void)showTransitionSettings:(id)sender { [self showTransitionSettingsForSlide:-1]; }
 
 // The same for the transition into one slide (its Transition Effect Options arrow in Edit Transitions mode): the list starts with the show's own
@@ -5261,14 +5312,14 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     NSPanel *w = [[[KPDialogPanel alloc] initWithContentRect:view.frame styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO] autorelease];
     w.title = @"Transitions and Sounds";
     w.releasedWhenClosed = NO;
-    NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 95, 215, 28) pullsDown:NO] autorelease];
+    NSPopUpButton *trans = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(173, 81, 165, 28) pullsDown:NO] autorelease];
     NSInteger kinds[] = {-1, -2};
     NSArray *special = @[@"No Transition", @"Random"];
     if (slide >= 0) { [trans addItemWithTitle:@"Slide Show's Transition"]; trans.lastItem.tag = KPSlideShowsTransition; }
     for (int k = 0; k < 2; k++) { [trans addItemWithTitle:special[k]]; trans.lastItem.tag = kinds[k]; }
     for (NSInteger k = 0; k < KPTransitionCount; k++) { [trans addItemWithTitle:KPTransitionName((KPTransition)k)]; trans.lastItem.tag = k; }
     [trans selectItemWithTag:slide >= 0 ? [self.slideShow transitionAtIndex:(NSUInteger)slide] : self.slideTransition];
-    NSPopUpButton *snd = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(197, 216, 215, 28) pullsDown:NO] autorelease];
+    NSPopUpButton *snd = [[[NSPopUpButton alloc] initWithFrame:NSMakeRect(173, 199, 165, 28) pullsDown:NO] autorelease];
     NSArray *sounds = @[@"Transition's own", @"No sound", @"Random"];
     NSInteger soundTags[] = {-1, -2, -3};
     for (int k = 0; k < 3; k++) { [snd addItemWithTitle:sounds[k]]; snd.lastItem.tag = soundTags[k]; }
@@ -5279,10 +5330,10 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     __block KPAppDelegate *me = self;
     __block NSWindow *win = w;
     view.messageHandler = ^(int message) {
-        if (message == 1395 || message == 1462) {
+        if (message == KPDialogOK || message == 1462) {
             NSInteger kind = trans.selectedItem.tag;
             NSInteger sound = snd.selectedItem.tag;
-            if (slide >= 0 && message == 1395) {
+            if (slide >= 0 && message == KPDialogOK) {
                 [me.slideShow setTransition:kind atIndex:(NSUInteger)slide];
                 [me.slideShow setTransitionSound:sound atIndex:(NSUInteger)slide];
             } else {
@@ -5298,7 +5349,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
             }
             [me.lightboard setNeedsDisplay:YES];
             [win close];
-        } else if (message == 1396) [win close];
+        } else if (message == KPDialogCancel) [win close];
     };
     w.contentView = view;
     self.transitionDialog = w;
@@ -5307,7 +5358,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 }
 
 // Background Color (RPickBgColorDlg of the original): the colour behind the slide show's pages, picked from the 7 by 3 swatches (their colours read
-// from the dialog's art; the grid is located by it too), shown in the "Current" box; OK 1395 keeps it in the Background Color preference, Cancel 1396 closes.
+// from the dialog's art; the grid is located by it too), shown in the "Current" box; OK (1396) keeps it in the Background Color preference, Cancel (1395) closes.
 - (void)showSlideBackgroundColor:(id)sender
 {
     static const unsigned swatches[3][7] = {{0xeaeaea, 0xfd878b, 0xfec28b, 0xffff8b, 0x8fff8b, 0x8effff, 0xc2bfff},
@@ -5320,26 +5371,37 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     w.title = @"Background Color";
     w.releasedWhenClosed = NO;
     NSArray *rgb = [KPPreferences valueForTag:KPPrefBackgroundColor];
-    NSColorWell *current = [[[NSColorWell alloc] initWithFrame:NSMakeRect(78, 136, 44, 44)] autorelease];
+    // Kid Pix Deluxe 3X's dialog has the "current" box left of its title (39 x 31 at 65, 27) and a grid of black cells under it (7 by 3, each
+    // 42 x 23, 44 across and 25 down from 64, 65) that the app fills: the swatches are laid into them (2.2.4's art carries its colours)
+    enum { kGridX = 64, kGridY = 65, kCellW = 42, kCellH = 23, kPitchX = 44, kPitchY = 25 };
+    NSColorWell *current = [[[NSColorWell alloc] initWithFrame:NSMakeRect(65, 27, 39, 31)] autorelease];
     current.bordered = NO;
     current.enabled = NO;
     current.color = [NSColor colorWithDeviceRed:[rgb[0] doubleValue] green:[rgb[1] doubleValue] blue:[rgb[2] doubleValue] alpha:1];
     [view addSubview:current];
+    for (int row = 0; row < 3; row++)
+        for (int col = 0; col < 7; col++) {      // plain views: a press passes through them to the dialog's own handling
+            NSView *cell = [[[NSView alloc] initWithFrame:NSMakeRect(kGridX + kPitchX * col, kGridY + kPitchY * row, kCellW, kCellH)] autorelease];
+            unsigned c = swatches[row][col];
+            cell.wantsLayer = YES;
+            cell.layer.backgroundColor = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1].CGColor;
+            [view addSubview:cell];
+        }
     __block NSWindow *win = w;
     __block KPAppDelegate *me = self;
     view.pictureHandler = ^(NSPoint p) {
-        int col = (int)floor((p.x - 140) / 40), row = (int)floor((p.y - 124) / 24);
+        int col = (int)floor((p.x - kGridX) / kPitchX), row = (int)floor((p.y - kGridY) / kPitchY);
         if (col < 0 || col > 6 || row < 0 || row > 2) return;
         unsigned c = swatches[row][col];
         current.color = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
     };
     view.messageHandler = ^(int message) {
-        if (message == 1395) {
+        if (message == KPDialogOK) {
             NSColor *c = [current.color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
             [KPPreferences setValue:@[@(c.redComponent), @(c.greenComponent), @(c.blueComponent)] forTag:KPPrefBackgroundColor];
             if (me.slideView) me.slideView.backgroundColor = c;
             [win close];
-        } else if (message == 1396) [win close];
+        } else if (message == KPDialogCancel) [win close];
     };
     w.contentView = view;
     self.backgroundDialog = w;
@@ -5374,17 +5436,9 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 
 // Stamp Editor (StampEd of the original): the stamp the Stamp tool puts down, painted at twice its size. The left column's tools are named by their
 // art: 19000 pencil, 19001 brush, 19003 eraser (wipes the whole stamp white), 19005 turn, 19004 flip, 19002 the Undo Guy; 19006 Restore Original, 19007 Cancel, 19008 OK (puts the
-// picture back as the stamp). The 6 by 13 swatches' colours were read from the dialog's art, the grid located by it.
+// picture back as the stamp). Kid Pix Deluxe 3X's palette (6 across, 11 rows and 2 grey rows) is read from the dialog's own art where it is pressed.
 - (void)showStampEditor:(id)sender
 {
-    static const unsigned palette[13][6] = {
-        {0xe1ffa4, 0xbaff4f, 0x8eff09, 0x498d03, 0x1f3a01, 0x0e1f00}, {0xa7ffc2, 0x57ff89, 0x1ee639, 0x16a82b, 0x0a5118, 0x06320e},
-        {0xa6eaff, 0x54d7ff, 0x15adff, 0x0f76ae, 0x09466f, 0x021e2a}, {0xa4c0ff, 0x5085ff, 0x0032ff, 0x0020ae, 0x00186f, 0x001039},
-        {0xb7a0ff, 0x7642ff, 0x3e00ff, 0x1d00ae, 0x11006f, 0x0d0031}, {0xde9fff, 0xbf35ff, 0x9800ff, 0x6500ae, 0x3f006f, 0x1d0031},
-        {0xfda0cb, 0xfc4492, 0xfb0056, 0xac0040, 0x6d0024, 0x300012}, {0xfda2a4, 0xfc484f, 0xfb0007, 0xac0004, 0x6d0002, 0x300000},
-        {0xfecba4, 0xfd914f, 0xfc5208, 0xac3d04, 0x6d2202, 0x301100}, {0xffeba4, 0xfecd4f, 0xfdaf09, 0xc18106, 0x6e4f02, 0x3f2b01},
-        {0xffffa4, 0xffff4f, 0xffff0a, 0xaeb107, 0x677103, 0x2b3201}, {0xfed6c2, 0xfd9981, 0xad664f, 0x663f31, 0x311e17, 0x171212},
-        {0xfefefe, 0xc2c2c2, 0x818181, 0x404040, 0x1f1f1f, 0x090909}};
     const char *res = getenv("KP3D_RESOURCES");
     KPEaselView *view = res ? [KPEaselView dialogViewWithResourcesPath:[NSString stringWithUTF8String:res] name:@"StampEd"] : nil;
     if (!view) { NSBeep(); return; }
@@ -5392,10 +5446,13 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     w.title = @"Stamp Editor";
     w.releasedWhenClosed = NO;
     CGImageRef stamp = [self.canvas copyStampImage];
-    KPStampPaintView *paint = [[[KPStampPaintView alloc] initWithFrame:NSMakeRect(137, 105, 256, 256) stampImage:stamp] autorelease];
+    NSBitmapImageRep *art = [view bitmapImageRepForCachingDisplayInRect:view.bounds];      // the dialog's own picture, for its palette's colours
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:art];
+    objc_setAssociatedObject(view, "kpPaletteArt", art, OBJC_ASSOCIATION_RETAIN);
+    KPStampPaintView *paint = [[[KPStampPaintView alloc] initWithFrame:NSMakeRect(108, 45, 254, 254) stampImage:stamp] autorelease];      // inside 3X's dark square's black line
     CGImageRelease(stamp);
-    NSImageView *preview = [[[NSImageView alloc] initWithFrame:NSMakeRect(436, 106, 44, 44)] autorelease];
-    NSView *bar = [[[NSView alloc] initWithFrame:NSMakeRect(421, 176, 72, 16)] autorelease];      // the chosen colour, plain (a colour well would fade it)
+    NSImageView *preview = [[[NSImageView alloc] initWithFrame:NSMakeRect(423, 38, 30, 30)] autorelease];      // the small dark box at the top right
+    NSView *bar = [[[NSView alloc] initWithFrame:NSMakeRect(398, 98, 55, 9)] autorelease];      // the chosen colour, plain (a colour well would fade it)
     bar.wantsLayer = YES;
     bar.layer.backgroundColor = paint.color.CGColor;
     __block KPStampPaintView *pv = paint;
@@ -5413,10 +5470,15 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     __block KPAppDelegate *me = self;
     __block NSView *barWell = bar;
     view.pictureHandler = ^(NSPoint p) {
-        int col = (int)floor((p.x - 421) / 13), row = (int)floor((p.y - 199) / 13);
-        if (col < 0 || col > 5 || row < 0 || row > 12) return;
-        unsigned c = palette[row][col];
-        NSColor *color = [NSColor colorWithDeviceRed:((c >> 16) & 255) / 255.0 green:((c >> 8) & 255) / 255.0 blue:(c & 255) / 255.0 alpha:1];
+        // the cells are 13 square, 14 apart from 385, 112 (11 rows), and two grey rows from 270; the colour is the middle of the pressed cell
+        int col = (int)floor((p.x - 384) / 14), cy;
+        if (p.y >= 111 && p.y < 265) cy = 111 + 14 * (int)floor((p.y - 111) / 14) + 7;
+        else if (p.y >= 269 && p.y < 297) cy = 269 + 14 * (int)floor((p.y - 269) / 14) + 7;
+        else return;
+        if (col < 0 || col > 5) return;
+        double k = art.size.width > 0 ? art.pixelsWide / art.size.width : 1;      // pixels per point of the cached picture
+        NSColor *color = [[art colorAtX:(NSInteger)((384 + 14 * col + 7) * k) y:(NSInteger)(cy * k)] colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
+        if (!color) return;
         pv.color = color;
         barWell.layer.backgroundColor = color.CGColor;
     };
@@ -5457,7 +5519,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     w.releasedWhenClosed = NO;
     NSTextField *fields[2];
     for (int k = 0; k < 2; k++) {
-        fields[k] = [[[NSTextField alloc] initWithFrame:NSMakeRect(96, k ? 280 : 174, 228, 28)] autorelease];
+        fields[k] = [[[NSTextField alloc] initWithFrame:NSMakeRect(70, k ? 129 : 66, 207, 24)] autorelease];      // in 3X's two boxes (outlines 66, 63 and 66, 126, 215 x 30)
         fields[k].bordered = NO;
         fields[k].drawsBackground = NO;
         fields[k].focusRingType = NSFocusRingTypeNone;
@@ -5506,15 +5568,17 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
         w.title = @"Login";
         w.releasedWhenClosed = NO;
     }
-    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(84, 106, 206, 24)] autorelease];
+    NSTextField *field = [[[NSTextField alloc] initWithFrame:NSMakeRect(70, 77, 207, 24)] autorelease];      // in 3X's name box (outline 66, 74, 215 x 30)
     field.bordered = NO;
     field.drawsBackground = NO;
     field.focusRingType = NSFocusRingTypeNone;
     [view addSubview:field];
     KPUserListSource *source = [[[KPUserListSource alloc] init] autorelease];
     source.names = [[[[NSUserDefaults standardUserDefaults] arrayForKey:@"KidPixUsers"] mutableCopy] autorelease] ?: [NSMutableArray array];
-    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(74, 174, 194, 196)] autorelease];
+    NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(69, 144, 198, 200)] autorelease];      // over 3X's eight green rows (25 apart from 144), left of its scroll bar
     NSTableView *table = [[[NSTableView alloc] initWithFrame:scroll.bounds] autorelease];
+    table.rowHeight = 23;
+    table.intercellSpacing = NSMakeSize(0, 2);
     NSTableColumn *column = [[[NSTableColumn alloc] initWithIdentifier:@"name"] autorelease];
     column.width = 180;
     column.editable = NO;           // a double click must not open the name for editing
@@ -5576,7 +5640,7 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
 }
 
 // Slide Show options (SlideShow of the original, which draws two stacked cards): Play Sound (1415) and Play Text (1416) are check boxes, shown here
-// by a tick laid over each, kept as the Slide Show Sounds and Read Aloud preferences by OK (1395); Cancel (1396) closes. "Apply to all slides" (1462)
+// by a tick laid over each, kept as the Slide Show Sounds and Read Aloud preferences by OK (1396); Cancel (1395) closes. "Apply to all slides" (1462)
 // is the same as OK, as the show's choices are show-wide.
 - (void)showSlideShowOptions:(id)sender { [self showSlideShowOptionsForSlide:-1]; }
 
@@ -5615,15 +5679,15 @@ static NSMutableDictionary *KPOptionRows;      // each kind's pictures, made onc
     view.messageHandler = ^(int message) {
         if (message == 1415) { on0 = !on0; t0.stringValue = on0 ? @"\u2713" : @""; }
         else if (message == 1416) { on1 = !on1; t1.stringValue = on1 ? @"\u2713" : @""; }
-        else if (message == 1395 && slide >= 0) {
+        else if (message == KPDialogOK && slide >= 0) {
             [me.slideShow setAudio:(on0 ? KPSlideAudioSound : 0) | (on1 ? KPSlideAudioText : 0) atIndex:(NSUInteger)slide];
             [win close];
-        } else if (message == 1395 || message == 1462) {
+        } else if (message == KPDialogOK || message == 1462) {
             if (slide >= 0) [me.slideShow setAudioForAllSlides:KPSlideShowsAudio];
             [KPPreferences setValue:@(on0) forTag:KPPrefSlideShowSounds];
             [KPPreferences setValue:@(on1) forTag:KPPrefSlideShowReadAloud];
             [win close];
-        } else if (message == 1396) [win close];
+        } else if (message == KPDialogCancel) [win close];
     };
     w.contentView = view;
     self.slideOptionsDialog = w;

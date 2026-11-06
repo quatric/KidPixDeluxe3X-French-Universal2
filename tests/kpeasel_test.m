@@ -14,10 +14,10 @@ int main(void)
         setenv("KP3D_NOSOUND", "1", 1);
         KPEaselView *v = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:res]];
         CHECK(v != nil, "easel archive opens");
-        CHECK(v.buttonCount >= 24, "the buttons of MBTN 75 load");
+        CHECK(v.buttonCount == 22, "the buttons of MBTN 75 load (3X has no 300 to 303 or 1463)");
         NSRect d = v.drawingRect;
         CHECK(d.size.width > 700 && d.size.width < 740 && d.size.height > 530 && d.size.height < 560, "drawing area is about 720 x 542");
-        CHECK(NSEqualRects([v rectForMessage:224], NSMakeRect(25, 0, 109, 78)) , "Backgrounds oval where the script puts it");
+        CHECK(NSEqualRects([v rectForMessage:224], NSMakeRect(28, 9, 109, 78)) , "Backgrounds oval where the script puts it");
         __block int got = 0;
         v.messageHandler = ^(int m) { got = m; };
         [v pressMessage:222];
@@ -40,14 +40,14 @@ int main(void)
         }
         // the slide show console of Picker.MHK
         KPEaselView *ss = [KPEaselView slideShowViewWithResourcesPath:[NSString stringWithUTF8String:res]];
-        CHECK(ss != nil && ss.buttonCount >= 16, "Picker.MHK's buttons load");
+        CHECK(ss != nil && ss.buttonCount == 8, "Picker.MHK's buttons load (3X's eight)");
         CHECK([[ss buttonMessages] containsObject:@1374] && [[ss buttonMessages] containsObject:@1363], "slide show messages");
-        // the trash's pressed script (5006) stands 19 pixels above its rest script (5005): the button's art reaches up to take it in
-        CHECK([ss rectForMessage:1363].origin.y == 576 && [ss rectForMessage:1363].origin.x == 798, "the trash's lifted lid has its own place");
-        // a still button with a long pressed script plays it through on a press: the trash's lid (5006, 11 frames) and the New can (5026, 9)
-        CHECK([ss pressAnimationFramesForMessage:1363] == 11 && [ss pressAnimationFramesForMessage:1365] == 9, "the trash and New play their press");
+        // 3X's trash: its pressed script (5006) and rest script (5005) share their rectangle at (757, 574)
+        CHECK([ss rectForMessage:1363].origin.y == 574 && [ss rectForMessage:1363].origin.x == 757, "the trash's lifted lid has its own place");
+        // a still button with a long pressed script plays it through on a press: the trash's lid (5006, 10 frames in 3X) and the New can (5026, 8)
+        CHECK([ss pressAnimationFramesForMessage:1363] == 10 && [ss pressAnimationFramesForMessage:1365] == 8, "the trash and New play their press");
         CHECK([ss pressAnimationFramesForMessage:1370] == 0, "the play button holds its pressed art");
-        for (NSNumber *m in @[@1373, @1372, @300, @1530, @1531, @1371, @1521, @1522, @1370, @5567, @1365])
+        for (NSNumber *m in @[@1373, @1372, @1371, @1370, @5567, @1365])      // 3X has no Export (300), switches (1530, 1531) or soundtrack (1521, 1522)
             CHECK([[ss buttonMessages] containsObject:m] && !NSEqualRects([ss rectForMessage:m.intValue], NSZeroRect), "the slide show console's button table (Save, Print, Export, transitions, soundtrack...)");
         __block int sgot = 0;
         ss.messageHandler = ^(int m) { sgot = m; };
@@ -65,13 +65,13 @@ int main(void)
             CHECK([ss domeFigurePlaying:0] && ![ss domeFigurePlaying:1], "the pointer over the girl plays her");
             for (int i = 0; i < 100 && [ss domeFigurePlaying:0]; i++) [ss performSelector:@selector(kidTick)];
             CHECK(![ss domeFigurePlaying:0], "she plays her 60 frames once and stops");
-            // the slide show's undo guy is PickerUndo.MHK's (5300 at rest, 3, 256 to 81, 338), not the dog
+            // the slide show's undo guy is PickerUndo.MHK's (5300 at rest, at -21, 391 in 3X), not the dog
             NSRect guy = [ss undoGuyRect];
-            CHECK(guy.origin.x == 3 && guy.origin.y == 256 && guy.size.width > 0, "the slide show's undo guy is PickerUndo 5300, at its script's place");
+            CHECK(guy.origin.x == -21 && guy.origin.y == 391 && guy.size.width > 0, "the slide show's undo guy is PickerUndo 5300, at its script's place");
             [ss performSelector:@selector(playUndoGuy)];      // what the release on Undo (302) or Redo (303) does
             CHECK([ss undoGuyPlaying], "an undo plays one of his moves");
         }
-        {   // the Edit Transitions switch's ON light at rest: dim (5032's last frame) or lit (5031's)
+        if ([[ss buttonMessages] containsObject:@1530]) {   // the Edit Transitions switch's ON light at rest (not in 3X): dim (5032's last frame) or lit (5031's)
             [ss setMessage:1530 restScript:5032];
             [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:srep];
             CGFloat dim = [[srep colorAtX:327 y:623] greenComponent];
@@ -140,7 +140,7 @@ int main(void)
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
         NSColor *barOn = [brep colorAtX:190 y:331], *speakerOn = [brep colorAtX:250 y:331];
         CHECK([barOn redComponent] > 0.8 && [barOn greenComponent] > 0.6 && [barOn blueComponent] < 0.4 && !([barOff blueComponent] < 0.4 && [barOff redComponent] > 0.8), "the yellow page advance bar comes up with the mode");
-        CHECK([speakerOn greenComponent] > [speakerOn redComponent] && [speakerOn greenComponent] > [speakerOn blueComponent], "and the green audio speaker");
+        CHECK([speakerOn blueComponent] > [speakerOn redComponent] + 0.2, "and the blue audio speaker");
         {   // a slide's own transition shows its picture in the arrow's box; a slide on the show's transition keeps the plain box
             CGContextRef ic = CGBitmapContextCreate(NULL, 29, 26, 8, 0, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
             CGContextSetRGBFillColor(ic, 0, 0, 1, 1);
@@ -149,7 +149,7 @@ int main(void)
             board.transitionIcon = ^CGImageRef(NSInteger kind) { return kind == 3 ? blue : NULL; };
             [show setTransition:3 atIndex:1];
             [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
-            NSColor *own = [brep colorAtX:275 y:270], *plain = [brep colorAtX:155 y:270];
+            NSColor *own = [brep colorAtX:273 y:290], *plain = [brep colorAtX:150 y:290];
             CHECK([own blueComponent] > 0.8 && [own redComponent] < 0.2, "slide 2's own transition in its arrow's box");
             CHECK(!([plain blueComponent] > 0.8 && [plain redComponent] < 0.2), "slide 1's box plain");
             [show setTransition:KPSlideShowsTransition atIndex:1];
@@ -174,9 +174,9 @@ int main(void)
         tube.currentPath = saved[5];
         CHECK(tube.firstItem == 2, "the open show is brought into the tube");
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];
-        NSColor *open = [brep colorAtX:635 y:690], *rest = [brep colorAtX:330 y:690];
-        CHECK([open greenComponent] > [open blueComponent] + 0.1 && [open greenComponent] > [open redComponent], "the open show's cartridge is green");
-        CHECK(!([rest greenComponent] > [rest blueComponent] + 0.1 && [rest greenComponent] > [rest redComponent]), "the others grey");
+        NSColor *open = [brep colorAtX:601 y:690], *rest = [brep colorAtX:300 y:700];
+        CHECK([open redComponent] > [open greenComponent] + 0.3, "the open show's cartridge is red (3X)");
+        CHECK([rest greenComponent] > [rest redComponent] + 0.2, "the others green");
         [tube roll:1];
         CHECK(tube.rolling, "the tube rolls when it moves a show");
         [ss cacheDisplayInRect:ss.bounds toBitmapImageRep:brep];      // drawn mid-roll without the shows' names
@@ -188,16 +188,16 @@ int main(void)
         CGContextRelease(pc);
         CGColorSpaceRelease(cs);
         // the tool trays of Tp.MHK
-        CHECK([v showTrayTable:926 backdrop:18045] == 12, "MBTN 926 (grab tray) has 12 buttons");
+        CHECK([v showTrayTable:926 backdrop:18045] == 5, "MBTN 926 (grab tray) has 3X's 5 buttons");
         CHECK(v.trayTable == 926 && [[v trayMessages] containsObject:@22350], "tray messages");
         __block int tray = 0;
         v.trayHandler = ^(int m) { tray = m; };
         [v pressTrayMessage:22351];
         CHECK(tray == 22351 && got == 222, "a tray press reaches the tray handler only");
-        CHECK([v rectForMessage:22350].origin.x == 449, "Copy's art (65 pixels left of its script's rectangle) is kept: it sits above Paste, not under Make Sticker");
+        CHECK([v rectForMessage:22350].origin.x == 448, "Copy's art (65 pixels left of its script's rectangle) is kept: it sits above Paste, not under Make Sticker");
         CHECK([v showTrayTable:9383 backdrop:18039] == 19, "MBTN 9383 (text tray) has 19 buttons");
         {   // a field's words over its button, gone with the next tray
-            NSRect field = NSMakeRect(150, 659, 107, 30);
+            NSRect field = NSMakeRect(171, 659, 100, 30);      // 3X's font field
             int (^darkIn)(void) = ^int {
                 NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
                 [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
@@ -283,7 +283,7 @@ int main(void)
             // 18062, 6 frames, with tWAV 18006 at its first frame); a tray press plays its pressed script's sound from 18000 (the pencil's 18061: 18005)
             CHECK([v hoverFrameCountForMessage:222] == 4, "a console oval has its 4-frame hover animation");
             {   // the firehose's hover script has a rectangle of its own (the hose), not its rest script's (the page its spray covers): it wiggles in place
-                NSRect hose = [v rectForMessage:266], corner = NSMakeRect(NSMinX(hose), NSMinY(hose), 120, 120);
+                NSRect hose = [v rectForMessage:266], corner = NSMakeRect(NSMinX(hose), NSMinY(hose), 70, 120);      // 3X: left of the hover script's (908, 328)
                 NSBitmapImageRep *a = [v bitmapImageRepForCachingDisplayInRect:corner];
                 [v cacheDisplayInRect:corner toBitmapImageRep:a];
                 [v hoverMessage:266];
@@ -320,16 +320,16 @@ int main(void)
         }
         CHECK([v showTrayTable:9384 backdrop:0] == 6 && [[v trayMessages] isEqualToArray:(@[@200, @201, @202, @218, @216, @217])], "MBTN 9384 (the Backgrounds tray): BACK, PROJ, MAPS tabs, Import from Photos, Remove Background, Trash Can");
         { NSUInteger sound = [v showTrayTable:678 backdrop:0]; NSArray *m = [v trayMessages];
-          CHECK(sound == 16, "MBTN 678 (the Sounds & Movies tray) loads");
-          CHECK(v.trayGroup == 1 && [m isEqualToArray:(@[@200, @208, @211, @213, @304, @305])], "it opens on the SOUNDS panel: the recorder's open button, Delete, Remove, Import and the two tabs");
+          CHECK(sound == 9, "MBTN 678 (the Sounds tray) loads");
+          CHECK(v.trayGroup == 1 && [m isEqualToArray:(@[@200, @208, @211, @213])], "it opens on the sounds: the recorder's open button, Delete, Remove, Import, and no tabs");
           v.trayGroup = 2; m = [v trayMessages];
-          CHECK([m isEqualToArray:(@[@201, @202, @203, @200, @207, @304, @305])], "the open recorder: Record, Stop, Play, Close, Save");
-          v.trayGroup = 3; m = [v trayMessages];
-          CHECK([m containsObject:@309] && [m containsObject:@310] && ![m containsObject:@201] && NSEqualRects([v rectForMessage:200], NSZeroRect), "the MOVIES panel: REC and FRAME, none of the sound buttons");
+          CHECK([m isEqualToArray:(@[@201, @202, @203, @200, @207])], "the open recorder: Record, Stop, Play, Close, Save");
+          v.trayGroup = 3;
+          CHECK([[v trayMessages] count] == 0, "no MOVIES panel in 3X");
           [v showTrayTable:9384 backdrop:0];
           CHECK(v.trayGroup == 0 && [[v trayMessages] count] == 6, "another tray shows all its buttons"); }
         CHECK([v showTrayTable:0 backdrop:0] == 0 && v.trayTable == 0 && [[v trayMessages] count] == 0, "the tray clears");
-        CHECK(v.buttonCount >= 24, "the console buttons stay");
+        CHECK(v.buttonCount == 22, "the console buttons stay");
     }
     {
         KPEaselView *v = [KPEaselView easelViewWithResourcesPath:[NSString stringWithUTF8String:getenv("KP3D_RESOURCES")]];
@@ -349,17 +349,17 @@ int main(void)
         NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
         [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
         if (getenv("KP3D_STRIP_PNG")) [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:[NSString stringWithUTF8String:getenv("KP3D_STRIP_PNG")] atomically:YES];
-        NSColor *red = [rep colorAtX:468 + 1 y:546 + 33];      // texture 9 is the third cell of the second page: the cell before it is plain, its own frame red
-        NSColor *chosen = [rep colorAtX:534 + 1 y:546 + 33];
+        NSColor *red = [rep colorAtX:468 + 1 y:556 + 33];      // texture 9 is the third cell of the second page: the cell before it is plain, its own frame red
+        NSColor *chosen = [rep colorAtX:533 + 1 y:556 + 33];
         CHECK([chosen redComponent] > 0.7 && [chosen greenComponent] < 0.2 && !([red redComponent] > 0.7 && [red greenComponent] < 0.2), "the current texture's cell has the red frame");
-        NSPoint cell = [v convertPoint:NSMakePoint(599 + 33, 546 + 33) toView:nil];      // the fourth cell of the page: texture 10
+        NSPoint cell = [v convertPoint:NSMakePoint(599 + 33, 556 + 33) toView:nil];      // the fourth cell of the page: texture 10
         [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:cell modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
         CHECK(texture == 10, "a press on a swatch picks its texture");
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
         CHECK(!v.texturePickerOpen, "and the strip rolls back");
         [v toggleTexturePicker:0 chosen:^(int i) { texture = i; }];
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
-        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(885, 598) toView:nil] modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:[v convertPoint:NSMakePoint(880, 612) toView:nil] modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
         [v chooseTextureSwatch:-1];
         CHECK(v.texturePickerOpen && texture == 10, "the down arrow turns the page and picks nothing");
         [v mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:inWindow modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
@@ -379,17 +379,19 @@ int main(void)
         __block int texture = -1;
         [v toggleTexturePicker:9 chosen:^(int i) { texture = i; }];
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
-        NSPoint swatch = NSMakePoint(534 + 33, 768 - (546 + 33));      // the chosen cell, inside the page's rectangle
+        NSPoint swatch = NSMakePoint(534 + 33, 768 - (556 + 33));      // the chosen cell, inside the page's rectangle
         CHECK(NSPointInRect(swatch, page.frame) && [[box hitTest:swatch] class] != [NSBox class] && [box hitTest:swatch] != v, "the strip's own view is over the page");
         NSBitmapImageRep *rep = [box bitmapImageRepForCachingDisplayInRect:box.bounds];
         [box cacheDisplayInRect:box.bounds toBitmapImageRep:rep];
-        NSColor *chosen = [rep colorAtX:534 + 1 y:546 + 33];
+        NSColor *chosen = [rep colorAtX:533 + 1 y:556 + 33];
         CHECK([chosen redComponent] > 0.7 && [chosen greenComponent] < 0.2, "the strip is drawn over the page");
-        [[box hitTest:NSMakePoint(599 + 33, 768 - (546 + 33))] mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(599 + 33, 768 - (546 + 33)) modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
+        [[box hitTest:NSMakePoint(599 + 33, 768 - (556 + 33))] mouseDown:[NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:NSMakePoint(599 + 33, 768 - (556 + 33)) modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1]];
         CHECK(texture == 10, "a press on a swatch over the page picks its texture");
         [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.6]];
         CHECK(!v.texturePickerOpen && [[box subviews] count] == 2, "the strip rolls back and its view goes");
         NSRect can = [v rectForMessage:301];
+        CHECK(NSIsEmptyRect(can), "3X has no Flipbook can");
+        if (!NSIsEmptyRect(can)) {
         NSRect band = NSMakeRect(can.origin.x + 28, can.origin.y + 70, 38, 26);
         NSBitmapImageRep *(^shot)(void) = ^{ NSBitmapImageRep *r = [v bitmapImageRepForCachingDisplayInRect:band]; [v cacheDisplayInRect:band toBitmapImageRep:r]; return r; };
         NSData *bare = [shot() TIFFRepresentation];
@@ -397,6 +399,7 @@ int main(void)
         NSData *three = [shot() TIFFRepresentation];
         v.flipbookCounter = @"2 of 3";
         CHECK(![bare isEqualToData:three] && ![three isEqualToData:[shot() TIFFRepresentation]], "the Flipbook can shows its counter");
+        }
         __block int wheelOpens = 0;
         v.wheelHoverHandler = ^{ wheelOpens++; };
         NSEvent *(^moveTo)(NSPoint) = ^(NSPoint p) { return [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:[v convertPoint:p toView:nil] modifierFlags:0 timestamp:0 windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0]; };

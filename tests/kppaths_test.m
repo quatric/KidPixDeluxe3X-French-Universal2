@@ -90,13 +90,13 @@ int main(void)
         CHECK([KPResourcePath(uk, @"en.lproj/Idea Machine") isEqualToString:[uk stringByAppendingPathComponent:@"Idea Machine"]]);
         CHECK([KPResourcePath(uk, @"en.lproj/BGCategories.plist") isEqualToString:[uk stringByAppendingPathComponent:@"en_UK.lproj/BGCategories.plist"]]);
 
-        // The real editions: every archive and list the port reads must resolve to a file.
+        // The real editions: every archive and list the port reads must resolve to a file (Kid Pix Deluxe 3X has no FramesCategories.plist).
         NSArray *files = @[@"en.lproj/KPD3.cfg", @"en.lproj/Data/Easel.MHK", @"en.lproj/Data/Picker.MHK", @"en.lproj/Data/Splash.MHK",
             @"en.lproj/Data/StartupMovie.MHK", @"en.lproj/Data/PickerUndo.MHK", @"en.lproj/Data/EaselHelp.MHK", @"en.lproj/Data/PickerHelp.MHK",
             @"en.lproj/Data/RDlgLogin.MHK", @"en.lproj/Data/TransSound.MHK", @"en.lproj/Data/Tools/Tp.MHK", @"en.lproj/Data/Tools/Icons.MHK",
             @"en.lproj/Data/Tools/Cyclic.MHK", @"en.lproj/Data/Tools/WackyBrushSounds.MHK", @"Data/Tools/Brushes.MHK", @"Data/Tools/TextureMaps.MHK",
             @"Data/Tools/Anims.MHK", @"Data/Tools/CutRgns.MHK", @"Data/StarySky.MHK", @"Data/GFXTransitions.MHK",
-            @"Data/Soundfx/TransitionSounds.MHK", @"en.lproj/BGCategories.plist", @"en.lproj/FramesCategories.plist", @"en.lproj/Idea Machine",
+            @"Data/Soundfx/TransitionSounds.MHK", @"en.lproj/BGCategories.plist", @"en.lproj/Idea Machine",
             @"en.lproj/Kid Pix User Guide.pdf", @"en.lproj/Libraries/Stamps"];
         int editions = 0;
         for (NSString *env in @[@"KP3D_ORIG"]) {

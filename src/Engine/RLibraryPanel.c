@@ -54,6 +54,18 @@ void RLibraryPanelRefresh(RLibraryPanel *p)
     scrollIntoView(p);
 }
 
+int RLibraryPanelTabRows(int tabCount)
+{
+    return tabCount > RLibraryPanelTabsPerRow ? 2 : 1;
+}
+
+void RLibraryPanelTabRect(int tabCount, int width, int tab, QDRect *r)
+{
+    int rows = RLibraryPanelTabRows(tabCount), perRow = (tabCount + rows - 1) / rows, row = tab / perRow, col = tab % perRow;
+    int inRow = row == rows - 1 ? tabCount - row * perRow : perRow;
+    QDSetRect(r, (int16_t)(col * width / inRow), (int16_t)(row * RLibraryPanelTabHeight), (int16_t)((col + 1) * width / inRow), (int16_t)((row + 1) * RLibraryPanelTabHeight));
+}
+
 RLibraryPanel *RLibraryPanelNew(RLibraryList *list, const QDRect *content, const char *title, const int categoryOfTab[2],
                                 void (*onChoose)(void *, int), void *user)
 {
@@ -74,17 +86,17 @@ RLibraryPanel *RLibraryPanelNewTabs(RLibraryList *list, const QDRect *content, c
     p->lastRow = -1;
     p->window = QDNewWindow(content, title, true, false, p);
     int width = content->right - content->left, height = content->bottom - content->top;
-    p->topOffset = RLibraryPanelTabHeight;
+    p->topOffset = RLibraryPanelTabRows(tabCount) * RLibraryPanelTabHeight;
     p->visibleRows = (height - p->topOffset) / RLibraryPanelRowHeight;
     p->controls = QDNewControlList();
     QDRect r;
     for (int t = 0; t < tabCount; t++) {
-        QDSetRect(&r, (int16_t)(t * width / tabCount), 0, (int16_t)((t + 1) * width / tabCount), RLibraryPanelTabHeight);
+        RLibraryPanelTabRect(tabCount, width, t, &r);
         p->tabs[t] = QDNewControl(p->controls, &r, "", true, t == 0, 0, 1, QDRadioButton, p);
     }
     p->contentWidth = width;
     p->contentHeight = height;
-    QDSetRect(&r, (int16_t)(width - RLibraryPanelScrollWidth), RLibraryPanelTabHeight, (int16_t)width, (int16_t)height);
+    QDSetRect(&r, (int16_t)(width - RLibraryPanelScrollWidth), (int16_t)p->topOffset, (int16_t)width, (int16_t)height);
     p->scroll = QDNewControl(p->controls, &r, "", true, 0, 0, 0, QDScrollBar, p);
     RLibraryPanelRefresh(p);
     return p;
@@ -202,9 +214,9 @@ void RLibraryPanelDraw(const RLibraryPanel *p, QDGrafPort *port)
     // the tabs
     for (int t = 0; t < p->tabCount && !p->skipTabs; t++) {
         QDRect r;
-        QDSetRect(&r, (int16_t)(t * width / p->tabCount), 0, (int16_t)((t + 1) * width / p->tabCount), RLibraryPanelTabHeight);
+        RLibraryPanelTabRect(p->tabCount, width, t, &r);
         QDFrameRect(port, &r);
-        QDMoveTo(port, (int16_t)(r.left + 6), (int16_t)(RLibraryPanelTabHeight / 2 + ascent / 2));
+        QDMoveTo(port, (int16_t)(r.left + 6), (int16_t)(r.top + RLibraryPanelTabHeight / 2 + ascent / 2));
         QDDrawString(port, p->tabTitles[t]);
         if (p->list->tab == t) QDInvertRect(port, &r);
     }

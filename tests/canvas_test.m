@@ -1921,7 +1921,7 @@ int main(void)
             [log removeAllObjects];
             v.tool = KPToolDotToDot;                                                       // the effect sound after each dot (the press and the 70 pixel drag)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7384, NO)]].count == 2);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7384, NO)]].count) == 2);
             [log removeAllObjects];
             v.tool = KPToolLine;                                                           // a shape tool: the Modifier section's loop for the stroke, its stop sound at the release
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
@@ -1961,27 +1961,27 @@ int main(void)
             [log removeAllObjects];
             v.tool = KPToolBricks;                                                         // the effect sound for each brick laid (the press and the 70 pixel drag)
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7353, NO)]].count >= 2);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7353, NO)]].count) >= 2);
             [log removeAllObjects];
             v.tool = KPToolLog;
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7371, NO)]].count >= 2);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7371, NO)]].count) >= 2);
             [log removeAllObjects];
             v.tool = KPToolABC;                                                            // the effect sound for each letter laid
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7431, NO)]].count >= 1);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7431, NO)]].count) >= 1);
             [log removeAllObjects];
             v.tool = KPToolDrippy;                                                         // the effect sound once, on the timer's first due event
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7380, NO)]].count == 1);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7380, NO)]].count) == 1);
             [log removeAllObjects];
             v.tool = KPToolPencil;                                                         // the pencil is the original's RCircle: CircleSnd's start
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([[KPToolSound sectionForTool:KPToolPencil custom:0] isEqualToString:@"CircleSnd"] && [log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7286, NO)]].count == 1);
+            CHECK(([[KPToolSound sectionForTool:KPToolPencil custom:0] isEqualToString:@"CircleSnd"] && [log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7286, NO)]].count == 1));
             [log removeAllObjects];
             v.tool = KPToolBrush;                                                          // the paint brush is RealBrush: RealBrushSnd's start
             [v mouseDown:down]; [v mouseDragged:drag]; [v mouseUp:up];
-            CHECK([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7289, NO)]].count == 1);
+            CHECK(([log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF == %@", S(7289, NO)]].count) == 1);
             // the Mega Mixer's colour effects sound as the whole-picture tools, the Mixer Wand's as the brushes
             CHECK([[KPToolSound sectionForTool:KPToolXRay custom:0 wholePicture:YES] isEqualToString:@"XRaySnd"] && [[KPToolSound sectionForTool:KPToolXRay custom:0 wholePicture:NO] isEqualToString:@"XRayBrushSnd"]);
             CHECK([[KPToolSound sectionForTool:KPToolKaleidoscope custom:0 wholePicture:YES] isEqualToString:@"MosaicSnd"] && [[KPToolSound sectionForTool:KPToolMosaic custom:0 wholePicture:NO] isEqualToString:@"MosaicBrushSnd"]);

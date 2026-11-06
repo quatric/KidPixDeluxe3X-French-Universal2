@@ -1,6 +1,9 @@
 #import "KPAlert.h"
 
-static const CGFloat kCorner = 242, kTop = 140, kBottom = 131, kButtonH = 44, kCap = 53;
+static const CGFloat kButtonH = 44, kCap = 53;
+// The frame's corner pieces set its proportions: Kid Pix 3D's PNGs are 242 wide, 140 high at the top and 131 at the bottom; Kid Pix Deluxe 3X's
+// TIFFs 209, 103 and 123. 3X has no button pictures (AlertBgImages/Buttons): its buttons are drawn as its dialogs' are, an outlined pill on the navy.
+static CGFloat kCorner = 242, kTop = 140, kBottom = 131;
 
 @interface KPAlertView : NSView
 @property(retain) NSDictionary *art;              // the frame's and the buttons' pictures by file name
@@ -55,19 +58,32 @@ static const CGFloat kCorner = 242, kTop = 140, kBottom = 131, kButtonH = 44, kC
     // the original's save questions are three short lines with no second paragraph
     [self.message drawInRect:NSMakeRect(60, 58, W - 120, self.information ? 56 : 104) withAttributes:@{NSFontAttributeName: [NSFont boldSystemFontOfSize:19], NSForegroundColorAttributeName: NSColor.whiteColor,
                                                                               NSParagraphStyleAttributeName: centre, NSShadowAttributeName: shade}];
-    [self.information drawInRect:NSMakeRect(60, 118, W - 120, 44) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:14], NSForegroundColorAttributeName: [NSColor colorWithDeviceRed:0.08 green:0.12 blue:0.35 alpha:1],
+    [self.information drawInRect:NSMakeRect(60, 118, W - 120, 44) withAttributes:@{NSFontAttributeName: [NSFont systemFontOfSize:14], NSForegroundColorAttributeName: self.art[@"btn_mid_bg"] ? [NSColor colorWithDeviceRed:0.08 green:0.12 blue:0.35 alpha:1] : [NSColor colorWithDeviceRed:0.75 green:0.8 blue:1 alpha:1],
                                                                                   NSParagraphStyleAttributeName: centre}];
     for (NSInteger i = 0; i < (NSInteger)[self.titles count]; i++) {
         NSRect r = [self buttonRect:i];
-        NSString *hl = i == 0 || i == self.pressed ? @"_hl" : @"";      // the first button is the default: the blue pill
-        [self draw:[@"btn_left_bg" stringByAppendingString:hl] in:NSMakeRect(r.origin.x, r.origin.y, kCap, kButtonH)];
-        [self draw:[@"btn_mid_bg" stringByAppendingString:hl] in:NSMakeRect(r.origin.x + kCap, r.origin.y, r.size.width - 2 * kCap, kButtonH)];
-        [self draw:[@"btn_right_bg" stringByAppendingString:hl] in:NSMakeRect(NSMaxX(r) - kCap, r.origin.y, kCap, kButtonH)];
         BOOL cancel = i == (NSInteger)[self.titles count] - 1 && [self.titles count] > 1;      // the dialogs' Cancel is red, the rest blue
-        NSColor *ink = cancel ? [NSColor colorWithDeviceRed:1 green:0.32 blue:0.36 alpha:1] : i == 0 ? NSColor.whiteColor : [NSColor colorWithDeviceRed:0.3 green:0.66 blue:1 alpha:1];
+        NSColor *ink;
+        NSString *title = self.titles[i];
+        if (self.art[@"btn_mid_bg"]) {
+            NSString *hl = i == 0 || i == self.pressed ? @"_hl" : @"";      // the first button is the default: the blue pill
+            [self draw:[@"btn_left_bg" stringByAppendingString:hl] in:NSMakeRect(r.origin.x, r.origin.y, kCap, kButtonH)];
+            [self draw:[@"btn_mid_bg" stringByAppendingString:hl] in:NSMakeRect(r.origin.x + kCap, r.origin.y, r.size.width - 2 * kCap, kButtonH)];
+            [self draw:[@"btn_right_bg" stringByAppendingString:hl] in:NSMakeRect(NSMaxX(r) - kCap, r.origin.y, kCap, kButtonH)];
+            ink = cancel ? [NSColor colorWithDeviceRed:1 green:0.32 blue:0.36 alpha:1] : i == 0 ? NSColor.whiteColor : [NSColor colorWithDeviceRed:0.3 green:0.66 blue:1 alpha:1];
+        } else {      // 3X: the dialogs' pill, its outline and capitals in the button's colour (Cancel pink, the default green, the others blue), lit while held
+            ink = cancel ? [NSColor colorWithDeviceRed:1 green:0.1 blue:0.45 alpha:1] : i == 0 ? [NSColor colorWithDeviceRed:0.19 green:1 blue:0.25 alpha:1] : [NSColor colorWithDeviceRed:0.45 green:0.42 blue:1 alpha:1];
+            NSBezierPath *pill = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, 14, 6) xRadius:4 yRadius:4];
+            [(i == self.pressed ? [ink blendedColorWithFraction:0.7 ofColor:NSColor.blackColor] : [NSColor colorWithDeviceRed:0.05 green:0 blue:0.37 alpha:1]) setFill];
+            [pill fill];
+            pill.lineWidth = 2;
+            [ink setStroke];
+            [pill stroke];
+            title = [title uppercaseString];
+        }
         NSDictionary *a = @{NSFontAttributeName: [NSFont boldSystemFontOfSize:15], NSForegroundColorAttributeName: ink, NSParagraphStyleAttributeName: centre};
-        NSSize s = [self.titles[i] sizeWithAttributes:a];
-        [self.titles[i] drawInRect:NSMakeRect(r.origin.x, NSMidY(r) - s.height / 2 - 1, r.size.width, s.height) withAttributes:a];
+        NSSize s = [title sizeWithAttributes:a];
+        [title drawInRect:NSMakeRect(r.origin.x, NSMidY(r) - s.height / 2 - 1, r.size.width, s.height) withAttributes:a];
     }
 }
 
@@ -104,15 +120,21 @@ static const CGFloat kCorner = 242, kTop = 140, kBottom = 131, kButtonH = 44, kC
     NSString *dir = [resources stringByAppendingPathComponent:@"AlertBgImages"];
     NSMutableDictionary *art = [NSMutableDictionary dictionary];
     for (NSString *n in @[@"TopLeft", @"TopMiddle", @"TopRight", @"LeftMiddle", @"Middle", @"RightMiddle", @"BottomLeft", @"BottomMiddle", @"BottomRight"]) {
-        NSImage *img = [[[NSImage alloc] initWithContentsOfFile:[dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"png"]]] autorelease];
+        NSImage *img = [[[NSImage alloc] initWithContentsOfFile:[dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"png"]]] autorelease]
+            ?: [[[NSImage alloc] initWithContentsOfFile:[dir stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"tiff"]]] autorelease];      // 3X's are TIFFs
         if (!img) return -1;
         art[n] = img;
     }
+    NSImageRep *corner = [art[@"TopLeft"] representations].firstObject, *low = [art[@"BottomLeft"] representations].firstObject;
+    if (corner.pixelsWide > 0 && corner.pixelsHigh > 0 && low.pixelsHigh > 0) { kCorner = corner.pixelsWide; kTop = corner.pixelsHigh; kBottom = low.pixelsHigh; }
+    BOOL buttons = YES;
+    NSMutableDictionary *buttonArt = [NSMutableDictionary dictionary];
     for (NSString *n in @[@"btn_left_bg", @"btn_mid_bg", @"btn_right_bg", @"btn_left_bg_hl", @"btn_mid_bg_hl", @"btn_right_bg_hl"]) {
         NSImage *img = [[[NSImage alloc] initWithContentsOfFile:[[dir stringByAppendingPathComponent:@"Buttons"] stringByAppendingPathComponent:[n stringByAppendingPathExtension:@"png"]]] autorelease];
-        if (!img) return -1;
-        art[n] = img;
+        if (!img) { buttons = NO; break; }
+        buttonArt[n] = img;
     }
+    if (buttons) [art addEntriesFromDictionary:buttonArt];      // all six or none: without them the buttons are drawn
     CGFloat w = MAX(2 * kCorner + 60, [titles count] * 174 + 120);
     NSRect frame = NSMakeRect(0, 0, w, kTop + kBottom + 50);
     KPAlertView *view = [[[KPAlertView alloc] initWithFrame:frame] autorelease];

@@ -518,6 +518,9 @@ static uint32_t RestFrame(uint32_t count) { return count >= 4 ? count - 1 : coun
     NSIndexSet *otherStates = [name isEqualToString:@"TimerSettings"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(17001, 1)]
         : [name isEqualToString:@"TransSound"] ? [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(7034, 7077 - 7034 + 1)] : nil;
     if ([name isEqualToString:@"TimerSettings"]) { NSMutableIndexSet *s = [[otherStates mutableCopy] autorelease]; [s addIndex:17005]; otherStates = s; }
+    // Kid Pix Deluxe 3X's EnterName holds both titles at the top: 7210 "Give your SlideShow a name" and 7211 "Give your page a name:";
+    // the dialog names a page, so the slide show's title is the other state (in 2.2.4, 7210 is a spare pill the test below leaves out)
+    if ([name isEqualToString:@"EnterName"]) otherStates = [NSIndexSet indexSetWithIndex:7210];
     NSSize buttonSize = NSZeroSize;      // the size of the chosen table's first button
     if (chosen && v->_count) buttonSize = NSMakeSize(v->_buttons[0].rect.size.width + v->_buttons[0].lead.x, v->_buttons[0].rect.size.height + v->_buttons[0].lead.y);     // as its script's own image (without the art left of or above it)
     NSMutableArray *buttonContent = [NSMutableArray array];      // the drawn size of each button's own art (its rect is the whole image, hot spot offsets included)
@@ -1842,19 +1845,38 @@ static const int KPDomeRest[3] = {5248, 5257, 5244};
 // list of FUN_0008fc2a: cells 0x421, selected 0x428), the swatches tBMP 17021 to 17041 inside them, and the page arrows 1071 (up) and
 // 1074 (down) at (877, 544) and (877, 588), the second frame of each (1072, 1075) while held. The page opened is the current texture's (FUN_0009013c:
 // the texture over 7).
-static const NSRect KPStripRect = {{394, 499}, {539, 134}};
-static NSRect KPStripCell(int k) { return NSMakeRect(403 + 65 * k, 546, 66, 67); }
-static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588}, {17, 21}};
+// 3X places them lower (the strip at (397, 509), the cells at y 556, the arrows at (874, 555) and (874, 602)), so the places are read from the
+// scripts' own origins when the strip loads.
+static NSRect KPStripRect = {{394, 499}, {539, 134}};
+static NSPoint KPStripCellOrigin = {403, 546};
+static NSRect KPStripCell(int k) { return NSMakeRect(KPStripCellOrigin.x + 65 * k, KPStripCellOrigin.y, 66, 67); }
+static NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588}, {17, 21}};
+static NSRect KPStripArrows = {{860, 540}, {50, 75}};
+
+static NSPoint ScriptOrigin(MHKArchive *a, uint16_t script, NSPoint fallback)
+{
+    MHKPlayer *p = MHKPlayerCreate(a, script);
+    if (!p) return fallback;
+    CGPoint o = MHKPlayerOrigin(p);
+    MHKPlayerFree(p);
+    return NSMakePoint(o.x, o.y);
+}
 
 - (BOOL)loadTextureStrip
 {
     if (_stripFrames) return YES;
     if (!_archive) return NO;
+    NSPoint o = ScriptOrigin(_archive, 1055, KPStripRect.origin);
+    KPStripRect = NSMakeRect(o.x, o.y, 933 - o.x, 134);
+    KPStripCellOrigin = ScriptOrigin(_archive, 1057, KPStripCellOrigin);
+    KPStripUp.origin = ScriptOrigin(_archive, 1071, KPStripUp.origin);
+    KPStripDown.origin = ScriptOrigin(_archive, 1074, KPStripDown.origin);
+    KPStripArrows = NSMakeRect(KPStripUp.origin.x - 17, KPStripUp.origin.y - 4, 50, NSMaxY(KPStripDown) - KPStripUp.origin.y + 10);
     LoadFramesInStage(_archive, 1055, KPStripRect, &_stripFrames, &_stripCount);
     if (!_stripCount) return NO;
     _stripCells = FrameImage(_archive, 1056, NULL, NULL);
     for (int k = 0; k < 7; k++) _stripRed[k] = FrameImage(_archive, (uint16_t)(1064 + k), NULL, NULL);
-    NSRect arrows = NSMakeRect(860, 540, 50, 75);
+    NSRect arrows = KPStripArrows;
     CGImageRef *f; uint32_t n;
     for (int k = 0; k < 2; k++) {
         LoadFramesInStage(_archive, (uint16_t)(1071 + k), arrows, &f, &n); if (n) { _stripUp[k] = CGImageRetain(f[0]); } FreeFrames(f, n);
@@ -1928,8 +1950,8 @@ static const NSRect KPStripUp = {{877, 544}, {17, 21}}, KPStripDown = {{877, 588
         if (t == _stripChosen) DrawImage(_stripRed[k], cell);
         if (t < 21) DrawImage(_swatches[t], NSMakeRect(cell.origin.x + 3, cell.origin.y + 3, 61, 61));
     }
-    DrawImage(_stripUp[_stripArrow == 1071], NSMakeRect(860, 540, 0, 0));
-    DrawImage(_stripDown[_stripArrow == 1074], NSMakeRect(860, 540, 0, 0));
+    DrawImage(_stripUp[_stripArrow == 1071], NSMakeRect(KPStripArrows.origin.x, KPStripArrows.origin.y, 0, 0));
+    DrawImage(_stripDown[_stripArrow == 1074], NSMakeRect(KPStripArrows.origin.x, KPStripArrows.origin.y, 0, 0));
 }
 
 // YES when the press was the strip's; a press off the strip rolls it back and goes on to what is under it.

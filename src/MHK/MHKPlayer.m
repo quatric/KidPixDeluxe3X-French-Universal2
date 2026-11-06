@@ -29,12 +29,13 @@ static void loadRegistration(MHKArchive *archive, uint16_t set, MHKPlayer *p)
     uint32_t tag = MHK_TYPE('R', 'E', 'G', 'S');
     size_t length;
     const uint8_t *xs = MHKArchiveResourceData(archive, tag, set, &length);
-    // some sets carry one leading word before the cels' values (13 cels, 14 words)
-    size_t skip = length == (p->celCount + 1) * 2 ? 2 : 0;
+    // some sets carry one leading word before the cels' values (13 cels, 14 words). Kid Pix Deluxe 3X's console (Data/Easel.MHK, set 1000)
+    // has it too but stops short of its last cels (244 cels, 240 words, the values at 2.2.4's places), so a short list starting at 0 has it.
+    size_t skip = length == (p->celCount + 1) * 2 || (xs && length < p->celCount * 2 && length >= 2 && signedWord(xs) == 0) ? 2 : 0;
     for (size_t i = 0; xs && i < p->celCount && skip + i * 2 + 1 < length; i++)
         p->hotX[i] = signedWord(xs + skip + i * 2);
     const uint8_t *ys = MHKArchiveResourceData(archive, tag, set + 1, &length);
-    skip = length == (p->celCount + 1) * 2 ? 2 : 0;
+    skip = length == (p->celCount + 1) * 2 || (ys && length < p->celCount * 2 && length >= 2 && signedWord(ys) == 0) ? 2 : 0;
     for (size_t i = 0; ys && i < p->celCount && skip + i * 2 + 1 < length; i++)
         p->hotY[i] = signedWord(ys + skip + i * 2);
 }
@@ -51,10 +52,25 @@ MHKPlayer *MHKPlayerCreate(MHKArchive *archive, uint16_t scriptID)
     // taken in order. Those archives have no 'REGS' hot spots. The firehose's spray
     // (Data/Eraser.MHK, script 3900) is the same with hot spots: it names a set
     // (3600) the archive does not hold, and its cels are those of set 3900.
-    BOOL sequential = (MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) == 0
-                       || !MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), script->celSet, NULL))
-        && MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), scriptID, NULL) != NULL;
-    uint16_t setID = sequential ? scriptID : script->celSet;
+    //
+    // Kid Pix Deluxe 3X's start-up movie (Data/StartupMovie.MHK) also names a set (1000) its archive does not hold, but numbers its cels:
+    // script 11000 uses cels 7 and 34 to 72, script 11001 (the children in the bubble) cels 8 to 25, all of them cels of the archive's one
+    // set, tBMH 11000, placed by REGS 11000 and 11001. So a script that numbers its cels takes them by number, from its own set or else
+    // from the archive's only one; the firehose's cels, numbered 1 to 14 in order, come out the same either way.
+    uint32_t tBMH = MHK_TYPE('t', 'B', 'M', 'H');
+    BOOL hasSet = MHKArchiveResourceData(archive, tBMH, script->celSet, NULL) != NULL;
+    BOOL ownSet = MHKArchiveResourceData(archive, tBMH, scriptID, NULL) != NULL;
+    BOOL numbered = NO;
+    for (uint32_t i = 0; i < script->commandCount && !numbered; i++)
+        if (script->commands[i].op == MHKScriptCommandCels)
+            for (uint32_t k = 0; k < script->commands[i].itemCount; k++)
+                if (script->cels[script->commands[i].firstItem + k].cel != 1) { numbered = YES; break; }
+    BOOL sequential = (MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) == 0 || !hasSet) && ownSet
+        && !(numbered && !hasSet && MHKArchiveResourceCount(archive, MHK_TYPE('R', 'E', 'G', 'S')) > 0);
+    uint16_t setID = sequential ? scriptID : hasSet ? script->celSet : ownSet ? scriptID : 0;
+    if (!sequential && !hasSet && !ownSet && numbered && MHKArchiveResourceCount(archive, tBMH) == 1)
+        MHKArchiveResourceIDs(archive, tBMH, &setID, 1);
+    if (!setID) setID = script->celSet;
     size_t setLength;
     const uint8_t *set = MHKArchiveResourceData(archive, MHK_TYPE('t', 'B', 'M', 'H'), setID, &setLength);
     if (!set || setLength < 8) {
